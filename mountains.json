@@ -1,0 +1,235 @@
+{
+"w": 640,
+"h": 360,
+"scale": 0.25,
+"list": [
+{
+"key": "cotacachi",
+"name": "Cotacachi",
+"peak": 4904,
+"low": 1709,
+"km": [
+29.4,
+16.4
+],
+"lat": 0.3607,
+"lon": -78.3483
+},
+{
+"key": "imbabura",
+"name": "Imbabura",
+"peak": 4593,
+"low": 2218,
+"km": [
+29.4,
+16.4
+],
+"lat": 0.2603,
+"lon": -78.1862
+},
+{
+"key": "fuyafuya",
+"name": "Fuya Fuya",
+"peak": 4246,
+"low": 1920,
+"km": [
+27.4,
+15.3
+],
+"lat": 0.1204,
+"lon": -78.2593
+},
+{
+"key": "cayambe",
+"name": "Cayambe",
+"peak": 5782,
+"low": 1683,
+"km": [
+42.9,
+23.9
+],
+"lat": 0.0247,
+"lon": -77.9886
+},
+{
+"key": "pichincha",
+"name": "Guagua Pichincha",
+"peak": 4741,
+"low": 1679,
+"km": [
+29.4,
+16.4
+],
+"lat": -0.1764,
+"lon": -78.5987
+},
+{
+"key": "atacazo",
+"name": "Atacazo",
+"peak": 4429,
+"low": 2017,
+"km": [
+25.4,
+14.2
+],
+"lat": -0.357,
+"lon": -78.619
+},
+{
+"key": "ilalo",
+"name": "Ilaló",
+"peak": 3188,
+"low": 2275,
+"km": [
+19.5,
+10.8
+],
+"lat": -0.2636,
+"lon": -78.4193
+},
+{
+"key": "antisana",
+"name": "Antisana",
+"peak": 5699,
+"low": 1951,
+"km": [
+42.9,
+23.9
+],
+"lat": -0.4849,
+"lon": -78.1416
+},
+{
+"key": "pasochoa",
+"name": "Pasochoa",
+"peak": 4153,
+"low": 2670,
+"km": [
+19.7,
+11.0
+],
+"lat": -0.4674,
+"lon": -78.4809
+},
+{
+"key": "corazon",
+"name": "Corazón",
+"peak": 4769,
+"low": 1890,
+"km": [
+25.4,
+14.2
+],
+"lat": -0.5307,
+"lon": -78.659
+},
+{
+"key": "illiniza",
+"name": "Illiniza",
+"peak": 5204,
+"low": 2160,
+"km": [
+38.9,
+21.7
+],
+"lat": -0.663,
+"lon": -78.7156
+},
+{
+"key": "ruminahui",
+"name": "Rumiñahui",
+"peak": 4683,
+"low": 2886,
+"km": [
+25.4,
+14.2
+],
+"lat": -0.5816,
+"lon": -78.5062
+},
+{
+"key": "sincholagua",
+"name": "Sincholagua",
+"peak": 4822,
+"low": 3173,
+"km": [
+25.4,
+14.2
+],
+"lat": -0.5385,
+"lon": -78.3725
+},
+{
+"key": "cotopaxi",
+"name": "Cotopaxi",
+"peak": 5882,
+"low": 2937,
+"km": [
+42.9,
+23.9
+],
+"lat": -0.6809,
+"lon": -78.438
+},
+{
+"key": "carihuairazo",
+"name": "Carihuairazo",
+"peak": 4975,
+"low": 3421,
+"km": [
+13.9,
+7.7
+],
+"lat": -1.4078,
+"lon": -78.7511
+},
+{
+"key": "chimborazo",
+"name": "Chimborazo",
+"peak": 6262,
+"low": 2694,
+"km": [
+42.9,
+23.9
+],
+"lat": -1.4689,
+"lon": -78.8177
+},
+{
+"key": "tungurahua",
+"name": "Tungurahua",
+"peak": 4997,
+"low": 1325,
+"km": [
+39.0,
+21.7
+],
+"lat": -1.47,
+"lon": -78.4447
+},
+{
+"key": "altar",
+"name": "El Altar",
+"peak": 5188,
+"low": 1815,
+"km": [
+39.0,
+21.7
+],
+"lat": -1.6848,
+"lon": -78.4227
+},
+{
+"key": "sangay",
+"name": "Sangay",
+"peak": 5295,
+"low": 1340,
+"km": [
+38.9,
+21.7
+],
+"lat": -2.0053,
+"lon": -78.3411
+}
+]
+}
