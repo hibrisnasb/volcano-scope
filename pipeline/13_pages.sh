@@ -4,16 +4,15 @@
 # Usage: bash pipeline/13_pages.sh "commit message"
 set -euo pipefail
 cd "$(dirname "$0")/.."
-python3 visuals/build_scope.py              # join visuals/scope/ (the source) into visuals/scope.html
+npm run build                               # src/ (TypeScript) -> dist/: index.html (JS + CSS inlined) + the height data
 mkdir -p pages
-cp visuals/scope.html pages/index.html
-cp visuals/mountains.json visuals/*.txt pages/
+cp dist/index.html dist/mountains.json dist/*.txt pages/
 touch pages/.nojekyll
 cat > pages/README.md <<'EOF'
 # Volcano Scope
 
 Sound-reactive 3D contour maps of 19 Ecuadorian volcanoes. Open the site, choose **Microphone** (or the demo rhythm,
-or an audio file) and the mountain reacts to what it hears.
+or an audio file) and the mountain reacts to what it hears. Settings > Export video renders an MP4 (up to 4K).
 
 Elevation: Mapzen/AWS Terrain Tiles. Sound is analysed live in your browser; nothing is recorded, stored or sent.
 EOF
