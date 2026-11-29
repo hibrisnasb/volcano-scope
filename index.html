@@ -137,6 +137,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <label class="f"><span>Spectrum <b id="vSpec"></b></span><input type="range" id="sSpec" min="0" max="1" step="0.05"></label>
     <label class="f"><span>Terrain height follows loudness <b id="vRise"></b></span><input type="range" id="sRise" min="0" max="1" step="0.05"></label>
     <h4 class="sub">Detection</h4>
+    <label class="chk"><input type="checkbox" id="sAuto"> Auto level (adapts to quiet microphones)</label>
     <label class="f"><span>Sensitivity <b id="vSens"></b></span><input type="range" id="sSens" min="0.25" max="4" step="0.05"></label>
     <label class="f"><span>Smoothing <b id="vSmooth"></b></span><input type="range" id="sSmooth" min="0" max="1" step="0.05"></label>
     <label class="f"><span>Beat threshold <b id="vBthr"></b></span><input type="range" id="sBthr" min="1.1" max="2.2" step="0.05"></label>
@@ -190,11 +191,12 @@ const LOOKS={height:{glow:.3,grain:.02,soft:0,lift:0,vig:.25,ground:[0,0,0],bgA:
 LOOKS.height.halo=[0,0,0];LOOKS.thermal.halo=[0,0,0];
 LOOKS.red={glow:.5,grain:.06,soft:.15,lift:0,vig:.55,ground:[0,0,0],bgA:[0,0,0],bgB:[0,0,0],halo:[.42,.03,.02]};
 const LOOKID={height:0,thermal:1,inferno:2,red:3};
-const DEF={mount:'cotopaxi',adv:45,morph:10,fx:{custom:'off',loud:'level',kick:'wave',bass:'push',snare:'areas',hats:'sparkle',drop:'next',spec:'on'},base:.45,sens:1.5,smooth:.5,flash:.6,rise:0,above:'hide',lastSrc:'demo',draw:'lines',edge:.22,haze:.6,showLines:true,showPulse:true,bthr:1.35,clo:300,chi:800,bgap:250,spec:.6,wave:.7,kick:.4,look:'height',glow:.3,grain:.02,ghost:.5,labels:false,view:'3d',ex:2.2,sway:true};
+const DEF={mount:'cotopaxi',adv:45,morph:10,fx:{custom:'off',loud:'level',kick:'wave',bass:'push',snare:'areas',hats:'sparkle',drop:'next',spec:'on'},base:.45,sens:1.5,smooth:.5,flash:.6,rise:0,above:'ghost',autoLvl:true,lastSrc:'demo',draw:'lines',edge:.22,haze:.6,showLines:true,showPulse:true,bthr:1.35,clo:300,chi:800,bgap:250,spec:.6,wave:.7,kick:.4,look:'height',glow:.3,grain:.02,ghost:.5,labels:false,view:'3d',ex:2.2,sway:true};
 let S={...DEF};
 try{Object.assign(S,JSON.parse(localStorage.getItem('volcano-scope-2')||'{}'));}catch(e){}
 if(!['lines','solid'].includes(S.draw))S.draw='lines';   // 'ash' was removed
-S.fx={...DEF.fx,...(S.fx||{})};                             // older saves: fill in the new reaction rows
+S.fx={...DEF.fx,...(S.fx||{})};
+if((S.v||0)<3){S.above='ghost';S.autoLvl=true;S.v=3;}   // v3: the shape stays faintly visible in silence                             // older saves: fill in the new reaction rows
 if(S.show){S.fx.loud={level:'level',hits:'off',all:'all'}[S.show]||'level';delete S.show;}
 if(S.adv==='drop'){S.adv=0;S.fx.drop='next';}delete S.dropHit;
 const save=()=>{try{localStorage.setItem('volcano-scope-2',JSON.stringify(S));}catch(e){}};
@@ -448,7 +450,7 @@ const spec=new Float32Array(24),specMax=new Float32Array(24).fill(0.08);
 const BANDS={kick:[40,100],bass:[100,250],snare:[1500,4000],hats:[8000,16000],custom:[300,800]};
 const BD={};for(const k in BANDS)BD[k]={last:-1e9,b:0,h:new Float32Array(45),hi:0};let hits=[],fdF=null,mag=null,prevMag=null;
 let AC=null,AN=null,srcNode=null,micStream=null,demo=null,src='none',td=null,fd=null;
-let env=0,hEnv=1;
+let env=0,hEnv=1,peakDb=-45;
 function ctx(){if(!AC){AC=new (window.AudioContext||window.webkitAudioContext)();AN=AC.createAnalyser();AN.fftSize=4096;AN.smoothingTimeConstant=0;
   td=new Float32Array(AN.fftSize);fd=new Uint8Array(AN.frequencyBinCount);fdF=new Float32Array(AN.frequencyBinCount);mag=new Float32Array(AN.frequencyBinCount);prevMag=new Float32Array(AN.frequencyBinCount);}if(AC.state==='suspended')AC.resume();return AC;}
 function stopSound(){
@@ -500,7 +502,10 @@ function analyse(now){
   hits=[];
   if(src==='none'||!AN){env+=(0-env)*0.05;spec.fill(0);return;}
   AN.getFloatTimeDomainData(td);let s=0;for(let i=0;i<td.length;i++)s+=td[i]*td[i];
-  const rms=Math.sqrt(s/td.length)*S.sens,db=20*Math.log10(rms+1e-9),lvl=Math.max(0,Math.min(1,(db+52)/44));
+  const rms=Math.sqrt(s/td.length)*S.sens,db=20*Math.log10(rms+1e-9),dtA=Math.min(100,now-(analyse.t||now));analyse.t=now;
+  // Auto level: follow the loudest recent level (falls back 0.6 dB/s, never below -45 dB) and map the 36 dB under it to 0..1
+  peakDb=Math.max(db,peakDb-dtA*0.0006,-45);
+  const lvl=S.autoLvl?Math.max(0,Math.min(1,(db-(peakDb-36))/36)):Math.max(0,Math.min(1,(db+52)/44));
   const att=0.35,rel=0.02+0.3*(1-S.smooth);env+=(lvl-env)*(lvl>env?att:rel);
   // onsets by spectral flux: in each band, how much NEW energy appeared since the last frame (linear magnitudes),
   // against that band's own recent mean + k x spread (adaptive, so it works for quiet and loud tracks alike)
@@ -614,7 +619,7 @@ function tick(now){
   for(let i=0;i<24;i++)SPU[i]=sound?spec[i]:0;
   // auto-advance: in the silent sweep wait for the pulse to reach the summit, so the morph starts from the top
   if(typeof S.adv==='number'&&S.adv>0&&!morph&&clock-arrived>S.adv*1000&&(sound||P>=top-40))goTo(cur+1);
-  draw({spark,sseed,FA:FAU,push:S.kick*0.12*push,P,dir:dirP,baseA,fragC,ghost:!revealed||onlyHits||(sound&&LM!=='level'&&LM!=='frag')||(sound&&S.above==='hide')?0:S.ghost,fine,flash,geo,hm,t:clock/1000,W:WV,SM:[sumX,sumY],spec:sound&&S.fx.spec!=='off'?S.spec:0,SP:SPU});
+  draw({spark,sseed,FA:FAU,push:S.kick*0.12*push,P,dir:dirP,baseA,fragC,ghost:!revealed||onlyHits||(sound&&LM!=='level'&&LM!=='frag')||(sound&&S.above==='hide')?0:(sound?S.ghost*0.35:S.ghost),fine,flash,geo,hm,t:clock/1000,W:WV,SM:[sumX,sumY],spec:sound&&S.fx.spec!=='off'?S.spec:0,SP:SPU});
   requestAnimationFrame(tick);
 }
 function meter(){$('mLvl').style.width=(env*100).toFixed(1)+'%';if(!panel.hidden)drawSpec();}
@@ -656,6 +661,7 @@ function ui(){
   $('sAdv').value=String(S.adv);$('sAdv').onchange=()=>{const v=$('sAdv').value;S.adv=v==='drop'?'drop':+v;arrived=clock;save();};
   $('sLabels').checked=S.labels;lab.hidden=!S.labels;$('sLabels').onchange=()=>{S.labels=$('sLabels').checked;lab.hidden=!S.labels;save();};
   for(const [id,key] of [['sShowLines','showLines'],['sShowPulse','showPulse']]){$(id).checked=S[key];$(id).onchange=()=>{S[key]=$(id).checked;save();};}
+  $('sAuto').checked=S.autoLvl;$('sAuto').onchange=()=>{S.autoLvl=$('sAuto').checked;save();};
   $('sSway').checked=S.sway;$('sSway').onchange=()=>{S.sway=$('sSway').checked;save();};
   $('sMount').onchange=()=>goTo(LIST.findIndex(m=>m.key===$('sMount').value));
   $('file').onchange=()=>{const f=$('file').files[0];if(f)playFile(f);else segSet('sSrc',src);$('file').value='';};
