@@ -167,6 +167,11 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   `pages/` = dist/index.html + mountains.json + the 19 .txt grids + README + .nojekyll.
   Pipeline, site/, cache, reference images and experiments are NOT published.
 - Update after changing the app: `bash pipeline/13_pages.sh "what changed"` (runs `npm run build`, copies `dist/`, commits, pushes).
+- Claude artifact: republish `dist/index.html` to https://claude.ai/artifact/M5s5T12qZL9JivDhrD4sCZ (the .txt grids and
+  mountains.json are already stored there). Video export cannot save files inside an artifact (no `downloads` capability
+  declared), and the mic is blocked there; both work on the public site.
+- `npm run check` on the user's Mac needs `.venv/` ignored by ESLint/Prettier (done 29 Nov 2026), because the pipeline's
+  virtualenv lives in the project folder. Install with `npm ci --ignore-scripts`.
 - Privacy: the pages repo commits as the GitHub noreply address (274375314+hibrisnasb@users.noreply.github.com),
   set in pages/.git only, so the user's work email is not public. Keep it that way.
 - The page states that sound is analysed in the browser and nothing is recorded or sent.
