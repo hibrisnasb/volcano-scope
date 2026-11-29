@@ -80,7 +80,8 @@ async function goTo(n, durMs) {
   cur = n;
   grid(LIST[(n + 1) % LIST.length]).catch(() => {});
 }
-let last = 0;
+let last = 0,
+  envSlow = 0; // ~3 s average of the loudness, for Fragments
 function tick(now) {
   const rdt = Math.min(100, now - last);
   last = now;
@@ -155,7 +156,11 @@ function tick(now) {
   // "Only on hits": nothing is drawn until an effect lights it; "All the time": the whole mountain, no pulse
   const LM = S.fx.loud,
     onlyHits = sound && LM === 'off',
-    fragC = sound && LM === 'frag' ? 0.12 + 0.88 * Math.pow(env, 0.8) : 1;
+    // Fragments follows the SWINGS of the sound (loud moments above the recent average open the lines up, calm ones thin
+    // them out), so it stays fragmented even when Auto level keeps the level high; "Fragment amount" caps the coverage
+    fragDrive = Math.max(0, Math.min(1, 0.3 + (env - envSlow) * 2.5)),
+    fragC = sound && LM === 'frag' ? 0.08 + (S.fragAmt - 0.08) * fragDrive : 1;
+  envSlow += (env - envSlow) * Math.min(1, rdt / 3000);
   if (onlyHits) P = -1e6;
   else if (sound && (LM === 'all' || LM === 'breathe')) P = 1e6;
   const baseA = !sound ? 1 : LM === 'breathe' ? Math.min(1, S.base * (0.15 + 1.1 * env)) : S.base;

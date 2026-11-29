@@ -61,6 +61,7 @@ const DEF = {
     spec: 'on',
   },
   base: 0.45,
+  fragAmt: 0.6,
   sens: 1.5,
   smooth: 0.5,
   flash: 0.6,

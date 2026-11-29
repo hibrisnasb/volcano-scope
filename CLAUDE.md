@@ -127,6 +127,9 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
 - Shockwave now runs DOWN THE SLOPES along the contours (front is a height, summit -> valley; W.z<0 in rip()); the old
   radial version is the "Ring" effect. Loudness mode "Fragments up to the level": lines below the level show as pieces
   (hash per 5-cell chunk), coverage 12%->100% with loudness.
+- Fragments tuned (it looked like dense noise once Auto level kept the mic level high): pieces are 10-cell chunks
+  (read as dashes), coverage = 0.08 + (Fragment amount - 0.08) x drive, drive = 0.3 + 2.5 x (loudness - its ~3 s
+  average), so it opens up on loud moments and thins out on calm ones. "Fragment amount" slider default 60%.
 - Panel CSS: `.panel>*{flex-shrink:0}` (without it the flex column squeezed sections and they overlapped).
 - Effect colour (user asked): flash, flash areas, sparkle, shockwave crest and spectrum intensify the LOOK'S OWN colour
   (base x (1 + 1.7 x fx), only 8% toward white); only the pulse line still mixes toward white (85%).

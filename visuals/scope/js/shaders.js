@@ -32,7 +32,7 @@ float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 // how lit the contour level z is right now at grid point g, and its colour
 float shade(float z, vec2 g, out vec3 col, out float wm){
   float a= z<=P+0.01 ? baseA : ghost;
-  if(fragC<0.999 && z<=P+0.01) a*=step(h21(floor(g/5.)+vec2(z*0.031,z*0.017)),fragC);   // Fragments: partial lines
+  if(fragC<0.999 && z<=P+0.01) a*=step(h21(floor(g/10.)+vec2(z*0.031,z*0.017)),fragC);   // Fragments: partial lines (10-cell pieces read as dashes)
   if(abs(mod(z+0.5,40.)-0.5)>1.) a*=fine;
   float k=(P-z)/40.*dir; wm=0.;
   if(pulseOn>0.5){ if(abs(k)<0.5){ wm=0.85; a=1.; } else if(k>0. && k<4.) wm=0.5*(1.-(k-0.5)/3.5); }

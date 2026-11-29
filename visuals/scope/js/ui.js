@@ -80,6 +80,7 @@ function ui() {
   }
   syncRows();
   bindRange('sBase', 'base', v => Math.round(v * 100) + '%');
+  bindRange('sFrag', 'fragAmt', v => Math.round(v * 100) + '%');
   // custom band: two log-scale sliders, 20 Hz - 16 kHz
   const toHz = v => Math.round(20 * Math.pow(800, v)),
     toV = h => Math.log(h / 20) / Math.log(800),
