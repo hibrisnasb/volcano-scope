@@ -1,0 +1,10 @@
+dist/
+node_modules/
+site/
+pages/
+cache/
+visuals/
+pipeline/
+experiments/
+*.md
+package-lock.json

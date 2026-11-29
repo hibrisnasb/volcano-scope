@@ -65,13 +65,23 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   black ground mesh 70 m below the lines hides what is behind ridges. "Flat map" glides the camera to straight overhead.
 - Artifacts refuse binary files, so grids ship as base64 `.txt`.
 
-## Third artifact: Volcano Scope (`visuals/scope.html`, https://claude.ai/artifact/M5s5T12qZL9JivDhrD4sCZ)
-- SOURCE LAYOUT (user asked for readable, unbuilt source): edit `visuals/scope/` only:
-  `index.html` (markup + ordered <script src> list), `styles.css`, `js/core|settings|shaders|gl|render|terrain|audio|
-  beats|loop|ui|main.js` (classic scripts sharing one scope, loaded in that order; formatted with Prettier, width 110,
-  single quotes). `visuals/scope.html` is BUILT by `python3 visuals/build_scope.py` (inlines the CSS, joins the scripts
-  inside one { } block, removes the dev data-path line); it is gitignored on `source` and is what the artifact and
-  GitHub Pages use. Dev: serve visuals/ and open /scope/ (data is read from ../ via window.SCOPE_DATA).
+## Third artifact: Volcano Scope (`src/` + `index.html`, npm/TypeScript, https://claude.ai/artifact/M5s5T12qZL9JivDhrD4sCZ)
+- SOURCE LAYOUT (since 28 Nov 2026, user asked for a proper npm + TypeScript repo with readable code): root `package.json`,
+  Vite 8, TypeScript strict, ESLint, Prettier (width 110, single quotes), Vitest. Modules: `src/config` (palette, looks,
+  settings), `src/terrain` (grids, contours), `src/audio` (ingestion + analysis), `src/scene` (simulation ->
+  FrameState), `src/render` (WebGL2, camera, `.glsl` shaders with `#include <common>`/`<shade>`), `src/export`
+  (video), `src/ui`. `npm run build` -> `dist/index.html` (single file, NOT minified on purpose, JS+CSS inlined) +
+  mountains.json + .txt grids copied from `visuals/` by the `terrainData` Vite plugin. The old `visuals/scope/` +
+  `build_scope.py` were removed (see docs/AUDIT.md). `npm run check` = typecheck + lint + tests + build.
+- Architecture rule: `Scene.step(dtMs, paused, AudioFeatures)` is pure simulation (no DOM, no GL); `Renderer.render`
+  only draws; `SoundAnalyser` only analyses `AudioWindow`s. This is what lets the exporter run the same code at a
+  fixed frame rate. Keep it that way.
+- Settings are saved under `volcano-scope-3` with readable keys; old `volcano-scope-2` saves are migrated once.
+- Video export (Settings > Export video): own Scene + SoundAnalyser + Renderer on an OffscreenCanvas, audio decoded
+  or rendered offline (`src/audio/ingest.ts`, `OfflineSpectrum` matches the AnalyserNode), mediabunny muxes MP4
+  (H.264 > HEVC > VP9 > AV1; AAC > Opus). `resScale` uniform (= width/2560) keeps glow and grain the same at 4K;
+  line width = 2 x width/2560. Pass bitrates as `new Quality({ bitrate })` (a bare number is NOT a bitrate: first
+  test gave 645 Mbit/s). Verified 4K30/4K60 output with ffprobe; ~real-time render speed on this Mac.
 - Mountain-only page; everything else is in a Settings drawer (S key) and a HUD that fades after 2.5 s idle. Labels off by default.
 - Switching volcano (picker, arrows, auto-advance 20/45/90 s) always uses the reel's morph (length 3-20 s, default 10).
 - Sound sources: None / Demo rhythm (synthesised in Web Audio, 112 bpm, 4-bar pad swell) / Audio file (pick or drop) /
@@ -106,8 +116,8 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   one-sided key so the far side falls into shadow, the pulse is a moving light), not painted with a base colour.
 - "Mountain shows" (with sound): Up to the sound level (default) / Only on hits (black until flash, flash areas, sparkle or a
   shockwave lights it; P forced below everything) / All the time (whole mountain, no pulse).
-- HUD: Settings button has a mixer-faders icon; the old Pause button was replaced by a Sound on/off button that starts or
-  stops the last used source (S.lastSrc). Pause/freeze is still on the space bar.
+- HUD: Settings button has a mixer-faders icon; the old Pause button was replaced by a Sound on/off button. Sound off ->
+  asks for the microphone and opens Settings at Sound; Sound on -> stops (S.lastSrc is saved but not used by it). Pause/freeze is still on the space bar.
 - Atmosphere (user picked this as the visual priority): "Edge fade" (default .22 of the frame; y uses 1.6x for the 16:9
   grid) fades lines, surface and all effects to black toward the data border, so there is no visible slab; "Distance haze"
   (default 60%, 3D only) dims by view distance between D-0.45 and D+0.9 (D = camera distance), down to 10%.
@@ -154,9 +164,9 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
 
 ## Public site: GitHub Pages (for microphone testing)
 - https://hibrisnasb.github.io/volcano-scope/ (repo hibrisnasb/volcano-scope, PUBLIC). Holds ONLY Volcano Scope:
-  `pages/` = visuals/scope.html as index.html + mountains.json + the 19 .txt grids + README + .nojekyll.
+  `pages/` = dist/index.html + mountains.json + the 19 .txt grids + README + .nojekyll.
   Pipeline, site/, cache, reference images and experiments are NOT published.
-- Update after changing visuals/scope.html: `bash pipeline/13_pages.sh "what changed"` (copies, commits, pushes).
+- Update after changing the app: `bash pipeline/13_pages.sh "what changed"` (runs `npm run build`, copies `dist/`, commits, pushes).
 - Privacy: the pages repo commits as the GitHub noreply address (274375314+hibrisnasb@users.noreply.github.com),
   set in pages/.git only, so the user's work email is not public. Keep it that way.
 - The page states that sound is analysed in the browser and nothing is recorded or sent.

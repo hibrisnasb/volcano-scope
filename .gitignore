@@ -23,3 +23,7 @@ experiments/**/*.json
 
 # --- the public GitHub Pages copy is its own repository (branch main of volcano-scope)
 pages/
+
+# --- npm / TypeScript app
+node_modules/
+dist/

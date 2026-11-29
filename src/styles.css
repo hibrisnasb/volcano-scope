@@ -405,3 +405,30 @@ input[type='range'] {
   cursor: pointer;
   padding: 4px 8px;
 }
+
+/* ---------- export ---------- */
+.go {
+  min-height: 40px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--ink);
+  color: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.go:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+body.exporting .stage::after {
+  content: 'Rendering video…';
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 14px;
+  letter-spacing: 0.04em;
+}
