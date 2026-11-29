@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pisaca Hill 3D</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm field instrument at night
+   IDEA: a sheet of the Catacocha topo map lifted into relief
+   PICTURE: large rotatable 3D terrain, black surface, amber contour lines
+   COLOUR and TYPE: black, amber #ffb060, sand text; Hanken Grotesk
+   LAYOUT: title + key figures strip, big 3D view, controls, how-it-was-built notes */
+:root{color-scheme:dark;--bg:#000;--ink:#efe6da;--mute:#9c8f80;--amb:#ffb060;--line:#2a2018}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+p.lead{color:var(--mute);margin:0;max-width:70ch}
+.figs{display:flex;flex-wrap:wrap;gap:28px;margin:18px 0 14px}
+.figs div{font-size:13px;color:var(--mute)}.figs b{display:block;font-size:26px;font-weight:500;color:var(--ink);white-space:nowrap}
+#plot{height:min(70vh,640px);min-height:360px;background:#050403;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:12px;font-size:15px;color:var(--mute)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:#0b0806;color:var(--mute);border:0;padding:10px 14px;min-height:44px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:#2a1a0c;color:var(--ink)}
+button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+input[type=range]{accent-color:var(--amb);width:170px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-top:26px}
+.how div{border-top:1px solid var(--line);padding-top:10px;font-size:15px;color:var(--mute)}
+.how b{display:block;color:var(--ink);font-weight:500;margin-bottom:2px}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+@media(max-width:700px){.how{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<div class="band">
+<h1>Pisaca hill, lifted from the Catacocha map</h1>
+<p class="lead">The contour lines from the 1:50,000 sheet, raised to their real heights. Drag to rotate, scroll to zoom.</p>
+<div class="figs"><div><b>2452 m</b>Pisaca summit</div><div><b>≈ 580 m</b>relief in view</div><div><b>40 m</b>between lines</div><div><b>≈ 2.6 × 1.8 km</b>area shown</div></div>
+<div id="plot"></div>
+<div class="ctl">
+ <div class="seg" role="group" aria-label="Lines shown"><button id="bMap" aria-pressed="true">Map's own lines</button><button id="bCalc" aria-pressed="false">Clean 40 m contours</button></div>
+ <label>Height exaggeration <input type="range" id="ex" min="1" max="4" step="0.25" value="2"> <span id="exv">2×</span></label>
+</div>
+<div class="how">
+ <div><b>1. Lines from the scan</b>Brown contour lines were pulled out of the map, seeing through the green forest shading.</div>
+ <div><b>2. Spacing becomes slope</b>Close lines mean steep ground: each line spacing is a 40 m drop, built downhill from the 2452 m summit.</div>
+ <div><b>3. Tied to printed heights</b>The surface is pinned to the map's 2200 m and 2000 m labels and the 2003 m spot height.</div>
+</div>
+<p class="note">Heights are exact at the labelled points and approximate between them (roughly ±40 m away from labels). Source: IGM Ecuador, Catacocha sheet 3681-I, 1988.</p>
+</div>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script>
+{
+const plot=document.getElementById('plot'),ex=document.getElementById('ex'),exv=document.getElementById('exv'),bMap=document.getElementById('bMap'),bCalc=document.getElementById('bCalc');
+let D=null,mode='map',cam=null;
+const PX=7; // metres per pixel at this scan
+function render(){
+  if(!D)return;
+  const ny=D.z.length,nx=D.z[0].length;
+  const surf={type:'surface',z:D.z,hoverinfo:'z',hovertemplate:'%{z} m<extra></extra>',showscale:false,
+    lighting:{ambient:0.6,diffuse:0.7,specular:0.1,roughness:0.9},lightposition:{x:-300,y:200,z:500}};
+  if(mode==='map'){surf.surfacecolor=D.line;surf.cmin=0;surf.cmax=1;surf.colorscale=[[0,'#0a0705'],[0.35,'#3a2312'],[1,'#ffb060']];}
+  else{surf.colorscale=[[0,'#050302'],[1,'#3a2010']];
+    surf.contours={z:{show:true,start:1880,end:2440,size:40,color:'#ffb060',width:2}};}
+  const pts={type:'scatter3d',mode:'markers+text',x:D.pts.map(p=>p.x),y:D.pts.map(p=>p.y),z:D.pts.map(p=>p.z+12),
+    text:D.pts.map(p=>p.v+' m'),textposition:'top center',textfont:{color:'#ffffff',size:13,family:'Hanken Grotesk'},
+    marker:{size:D.pts.map((p,i)=>i?4:7),color:D.pts.map((p,i)=>i?'#ffffff':'#ff5a5a'),symbol:D.pts.map((p,i)=>i?'circle':'diamond')},
+    hovertext:D.pts.map(p=>p.n+': '+p.v+' m'),hoverinfo:'text'};
+  const ax={visible:false,showgrid:false,zeroline:false,showbackground:false};
+  const relief=580/PX, k=Number(ex.value);
+  Plotly.react(plot,[surf,pts],{paper_bgcolor:'#050403',margin:{l:0,r:0,t:0,b:0},showlegend:false,
+    scene:{xaxis:ax,yaxis:ax,zaxis:ax,bgcolor:'#050403',aspectmode:'manual',
+      aspectratio:{x:1.5,y:1.5*ny/nx,z:1.5*relief/nx*k},camera:cam||{eye:{x:0.35,y:-1.55,z:0.95}}}},
+    {displayModeBar:false,responsive:true});
+  exv.textContent=k+'×';
+}
+function setMode(m){mode=m;bMap.setAttribute('aria-pressed',m==='map');bCalc.setAttribute('aria-pressed',m!=='map');render();}
+bMap.onclick=()=>setMode('map');bCalc.onclick=()=>setMode('calc');ex.oninput=render;
+fetch('hill.json').then(r=>r.json()).then(j=>{D=j;render();plot.on('plotly_relayout',e=>{if(e['scene.camera'])cam=e['scene.camera'];});})
+ .catch(()=>{plot.textContent='Could not load the terrain data.';});
+}
+</script>
+</body></html>

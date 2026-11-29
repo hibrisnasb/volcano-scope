@@ -1,0 +1,158 @@
+# Ecuador in Contours: project memory for Claude Code
+
+Read README.md first. This file records the decisions and rules agreed with the user, so new work stays consistent.
+
+## The look (keep it)
+- Black background, contour lines only, coloured by absolute height on ONE shared scale for every map
+  (so a colour means the same height everywhere). Stops (metres -> hex), in `pipeline/style.py` and in `index.html` (`CS`):
+  0 #1d5f7a, 1000 #2a9d8f, 2000 #8ab94a, 2800 #e9c46a, 3600 #f4a261, 4400 #e76f51, 5000 #d16ba5, 5500 #b8a1f0, 6300 #f2f5ff.
+- Line interval 40 m (20 m when a view's relief < 1,100 m); every 200 m line is drawn thicker. Overview: 200 m, 1,000 m thicker.
+- Font: Hanken Grotesk. UI text in English; place names keep Spanish accents (Ilaló, Rumiñahui, Corazón, Cañar...).
+
+## Animation (in `site/index.html`, both 2D canvas and 3D Plotly)
+1. **Rise**: lines switch on one level at a time from the lowest to the summit; in 3D the terrain also grows from flat to full height.
+   Duration = min(9 s, 3.5 s + relief_m x 1.6 ms). Never skips a level; if rendering falls >2.2x behind it jumps to the end.
+2. **Sweep** (loops forever after the rise): all lines on, others dimmed to 45%; the pulse eases down summit -> lowest -> summit...
+   Only the current level is lit, so the light visibly moves around the map.
+- The pulse is the SAME THICKNESS as other lines (user asked); it differs only by colour = height colour mixed toward white (85%),
+  with a short fading trail behind it in the direction of travel.
+- Buttons: "Replay rise", "Pause pulse/Resume pulse". Sweep holds while the user drags the 3D view. prefers-reduced-motion -> static.
+
+## Data
+- Elevation: Mapzen/AWS Terrain Tiles, terrarium PNGs: `https://elevation-tiles-prod.s3.amazonaws.com/terrarium/{z}/{x}/{y}.png`,
+  height = R*256 + G + B/256 - 32768. z12 (~38 m/px) for volcanoes and sheets, z13 for smaller peaks, z10 for the overview.
+  (In the Claude cloud sandbox that host had to be allow-listed in Settings > Capabilities.)
+- Summits read a few tens of metres below official heights (pixel averaging), e.g. Chimborazo 6262 (6263), Cotopaxi 5882 (5897).
+
+## IGM sheet codes -> bounds (verified on Catacocha, Cayambe, Cotopaxi, Machachi, Otavalo)
+Code `XXYY Q`: west = -80 + (XX-36) x 0.5 deg; north = -4 + (YY-81)/3 deg; each 1:100k sheet is 0.5 x 1/3 deg.
+Quadrant (15' x 10'): I = NE, II = SE, III = SW, IV = NW. See `pipeline/06_sheet_stats.py`.
+The UT Austin list (https://maps.lib.utexas.edu/maps/topo/ecuador/) stops at "P" (no Quito, Riobamba, Sangolquí, Tulcán...).
+
+## Rules the user set (do not break)
+1. **Show the full mountain peak.** A summit must never be cut by the edge of a view. Sheets whose highest point touches an edge are
+   widened on that side until the summit is >= 2 km inside (`render.fit`, max +0.12 deg per side). Pilaló's ridge hit that cap.
+2. **Each summit appears in full only once.** Sheets that would show the same summit are MERGED into one combined sheet
+   (`11_merge_shared_summits.py`): Chimborazo+Guaranda, Nevado Cayambe+Cayambe+Cangahua, Papallacta+Laguna de Mica (Antisana),
+   Machachi+Jatunloma+Mulaló (Illiniza), Imantag+Otavalo (Cotacachi), Angarmarca+Pilaló, Cañar+Azogues.
+3. **Mountain views centre on their own summit**, which must be the highest point in view. Carihuairazo is framed 3 km NE of its summit
+   to keep Chimborazo out (`10_reframe_mountains.py`); Quilotoa is a crater, so it gets a tight crop around the lake.
+4. High-altitude only: sheets need a median elevation >= 2,500 m; no coastal places.
+
+## Gotchas already hit
+- Scope page renders into an offscreen framebuffer (for glow): call `gl.depthMask(true)` before `gl.clear`, or the depth buffer
+  is never cleared and old frames hide the lines (showed up as missing terrain when changing height exaggeration).
+- Matplotlib `contour(..., origin='upper')` combined with `set_ylim(H-1,0)` flips the map north-south. Don't pass origin when you set ylim.
+- In 3D the dark ground surface is drawn 70 m below the lines, or it hides lines on steep cones (Cotopaxi).
+- Atacazo's summit is at -0.357, -78.619 (4,429 m in the data), not the commonly quoted coordinates.
+- Peak coordinates for the smaller peaks were snapped to the DEM maximum (`pipeline/data/small_peaks.json`).
+
+## Pipeline order (`pipeline/run_all.sh`)
+01 mountains -> 02 small peaks -> 03 fix small-peak heights -> 04 overview (also sets hotspot positions) -> 05 PNG->WebP
+-> 06 sheet stats (UT list + elevation medians) -> 07 build sheets -> 08 assemble index -> 09 widen cut sheets
+-> 10 reframe Carihuairazo/Quilotoa -> 11 merge shared summits -> 05 again.
+Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` = 2D WebP + 3D JSON), `style.py` (palette).
+
+## Second artifact: the 16:9 reel (`visuals/`, https://claude.ai/artifact/VS7EwBfyz8NuHthAGMGuxL)
+- 19 volcanoes north to south (Quilotoa left out: no 16:9 frame shows the whole crater with the rim as the highest point).
+  Each frame is centred on its summit; `pipeline/12_visuals.py` shrinks the crop until the summit is the highest point in view.
+- Cycle: RISE (pulse climbs lowest -> summit, lines switch on behind it; same duration formula as the site) -> HOLD 1.6 s ->
+  FALL 10 s (pulse descends while the height field blends into the next volcano; lines above the pulse ghost at 50%).
+  The first rise starts from nothing; later rises start from the ghosted lines.
+- Contours are re-traced from the blended heights every morph frame (marching squares, ~3-4 ms) and drawn in WebGL2 as
+  instanced quads with MAX blending; pulse/trail/ghost/colour are computed in the shader. Canvas 2D was too slow (~15 fps).
+- 3D by default (user asked): perspective camera, heights x2.2, gentle 14 deg sway, drag to turn, double-click resets;
+  black ground mesh 70 m below the lines hides what is behind ridges. "Flat map" glides the camera to straight overhead.
+- Artifacts refuse binary files, so grids ship as base64 `.txt`.
+
+## Third artifact: Volcano Scope (`visuals/scope.html`, https://claude.ai/artifact/M5s5T12qZL9JivDhrD4sCZ)
+- Mountain-only page; everything else is in a Settings drawer (S key) and a HUD that fades after 2.5 s idle. Labels off by default.
+- Switching volcano (picker, arrows, auto-advance 20/45/90 s) always uses the reel's morph (length 3-20 s, default 10).
+- Sound sources: None / Demo rhythm (synthesised in Web Audio, 112 bpm, 4-bar pad swell) / Audio file (pick or drop) /
+  Microphone. Claude artifacts never get the microphone (no capability for it), so the mic only works in the local copy.
+- Reactions (user chose both, switchable): "Loudness lifts the pulse" (smoothed RMS sets the pulse height; lines below it lit;
+  bass hits flash) and "Beats send pulses" (silent-style sweep continues; each bass beat sends a pulse up the mountain).
+- The rise reacts too (what the user meant): the mountain stays at full, fixed height and lines ABOVE the sound level are
+  hidden, so the mountain draws itself up to the level of the sound ("Lines above the sound level": Hidden (default) / Faint).
+  Optional extra "Terrain height follows sound" (default 0%) scales the 3D height with the loudness. Settings key: volcano-scope-2.
+- Looks: Height colours (shared palette) and Thermal white-hot (greyscale by height within the view, warm-grey ground,
+  mip-based glow, soft focus, grain, vignette), modelled on the user's thermal-camera reference. Settings saved in localStorage.
+- "Draw as": Lines or Solid mountain (ash particles + eruption were tried and removed: user found them too retro).
+  Solid = the ground mesh lit with dFdx/dFdy normals, height colours (greys in thermal), darkened so the lines read on top;
+  it fills only up to the pulse level like the lines.
+- With sound, loudness ALWAYS sets the drawn level (both modes). Reaction only picks what beats do: "Beats flash the lines"
+  or "Beats send pulses". Beat = chosen band (Kick 40-120 Hz, Bass 20-250, Snare & claps 1.5-5 kHz, Hi-hats 7-14 kHz)
+  jumps above its running average by the threshold (default 1.35x), no sooner than the minimum gap (default 250 ms).
+  (Before: Beats mode kept the silent sweep for the level, which looked black and out of sync to the user.)
+- Beats: all four bands are detected at once (fftSize 4096): Kick 40-100 Hz, Bass 100-250 Hz (above the kick thump),
+  Snare & claps 1.5-4 kHz (the snap), Hi-hats 8-16 kHz. "What each sound does" maps each band to an effect:
+  Off / Shockwave / Flash / Flash areas / Camera push / Sparkle. Defaults: kick=shockwave, bass=push, snare=areas, hats=sparkle.
+  Flash = lightning double strobe that reveals the whole shape; Flash areas = 2 random patches light up and show the shape;
+  Sparkle = brief glints on random line pieces. Labels under the meter blink per band.
+- Drop detection (`dropWatch`): kick-band energy, fast avg (300 ms) vs long-run ref (15 s). Kick below half its ref for
+  ~2 s builds "tension" (Build label fills); kick back above 0.9x ref after full tension = DROP (8 s cooldown).
+  Drop: big hit (lightning flash + strong shockwave + push; "Big hit on drops" checkbox) and, if Move on automatically =
+  "On each drop", a 2.5 s morph to the next volcano. Demo rhythm has a 4-bar breakdown every 16 bars; verified 2 drops in
+  84 s, 34.2 s apart (one phrase), no false triggers.
+- "Spectrum lights the levels": 24 log bands (40 Hz-12 kHz), each normalised to its own recent peak, laid over the height
+  (bass at the foot, highs at the summit) and multiplied into line/surface brightness.
+- Lines mode has a pure black base in every look. Solid mode is lit BY the lines (light pools around each lit contour,
+  one-sided key so the far side falls into shadow, the pulse is a moving light), not painted with a base colour.
+- "Mountain shows" (with sound): Up to the sound level (default) / Only on hits (black until flash, flash areas, sparkle or a
+  shockwave lights it; P forced below everything) / All the time (whole mountain, no pulse).
+- HUD: Settings button has a mixer-faders icon; the old Pause button was replaced by a Sound on/off button that starts or
+  stops the last used source (S.lastSrc). Pause/freeze is still on the space bar.
+- Atmosphere (user picked this as the visual priority): "Edge fade" (default .22 of the frame; y uses 1.6x for the 16:9
+  grid) fades lines, surface and all effects to black toward the data border, so there is no visible slab; "Distance haze"
+  (default 60%, 3D only) dims by view distance between D-0.45 and D+0.9 (D = camera distance), down to 10%.
+- Next visual idea agreed with the user: music-driven camera (shots that drift, change on phrases, hard cut on drops).
+- Sound panel = ONE "Reactions" table (user agreed): Loudness (Draws up to the level / Brightness follows the sound /
+  Always all / Off = hits only), Kick, Bass, Snare & claps, Hi-hats (effect per band), Drop (Off / Next volcano (2.5 s
+  morph) / Flash / Shockwave), Spectrum (Lights the levels / Off). Then "Strengths" and "Detection" groups.
+  Removed: "Mountain shows", "Big hit on drops", the "On each drop" auto-advance option (older saves are migrated).
+- Balance: the loudness layer draws at "Base brightness" (default 45%, uniform baseA); effects always go to 100% + white,
+  so they stay visible over it. "Lines above the sound level" only shows when Loudness = Draws up to the level.
+- Detection v2: onsets by SPECTRAL FLUX per band (linear magnitudes from getFloatFrequencyData, analyser smoothing 0),
+  threshold = band's recent mean + k x std (k from Beat threshold: 1.1->1, 1.35->1.6, 2.2->3.5), min energy -74 dB, min gap.
+  Kick wins over bass when both fire in the same frame (kick body leaks into 100-250 Hz). Demo check: kicks exact
+  (14 in 8 s), bass 1, snare 0 (old method gave 32 false snares).
+- Custom band row: user-set range (two log sliders 20 Hz-16 kHz) with its own effect. Live spectrum view in the drawer
+  (log axis, band zones shaded, zone darkens when it fires) so users can aim at the sound they want.
+- Shockwave now runs DOWN THE SLOPES along the contours (front is a height, summit -> valley; W.z<0 in rip()); the old
+  radial version is the "Ring" effect. Loudness mode "Fragments up to the level": lines below the level show as pieces
+  (hash per 5-cell chunk), coverage 12%->100% with loudness.
+- Panel CSS: `.panel>*{flex-shrink:0}` (without it the flex column squeezed sections and they overlapped).
+- Effect colour (user asked): flash, flash areas, sparkle, shockwave crest and spectrum intensify the LOOK'S OWN colour
+  (base x (1 + 1.7 x fx), only 8% toward white); only the pulse line still mixes toward white (85%).
+- Look switches: "Show contour lines" (off + Solid = lit surface only; the surface is still lit by the lines' logic)
+  and "Show pulse line" (uniform `pulseOn` removes the pulse highlight/trail and the pulse light on the surface).
+- 4th look "Red light" from the user's photo reference (black -> crimson -> red -> hot orange). Post pass has a soft
+  highlight roll-off above 0.75 instead of clipping.
+- Looks: Height colours, Thermal white-hot, Inferno (deep purple -> magenta -> orange -> pale gold by height; from the user's
+  reference image). Inferno is on BLACK (user asked) with a purple halo around the mountain's shape only (post pass, masked
+  where the scene is already bright). Works with Lines and Solid.
+- "Camera push on beats" (default 40%): the camera pushes in up to 12% on each beat and eases back.
+- Settings drawer: white frosted glass (88% white, blur 22px), black text/controls, line icons per section (speaker for Sound).
+- 3D zoom: wheel / trackpad pinch / two-finger pinch / Zoom slider (0.6-3x); double-click resets view and zoom.
+- Gotcha: inside draw() a local `D` (camera distance) once shadowed a uniform table named `D`; keep uniform tables
+  named so they can't collide (U, G, Q).
+- Kept vanilla JS + WebGL2 (user offered React; not needed, the work is in the renderer).
+
+## Public site: GitHub Pages (for microphone testing)
+- https://hibrisnasb.github.io/volcano-scope/ (repo hibrisnasb/volcano-scope, PUBLIC). Holds ONLY Volcano Scope:
+  `pages/` = visuals/scope.html as index.html + mountains.json + the 19 .txt grids + README + .nojekyll.
+  Pipeline, site/, cache, reference images and experiments are NOT published.
+- Update after changing visuals/scope.html: `bash pipeline/13_pages.sh "what changed"` (copies, commits, pushes).
+- Privacy: the pages repo commits as the GitHub noreply address (274375314+hibrisnasb@users.noreply.github.com),
+  set in pages/.git only, so the user's work email is not public. Keep it that way.
+- The page states that sound is analysed in the browser and nothing is recorded or sent.
+
+## Source branch
+- The project folder itself is a git repo on branch `source`, pushed to hibrisnasb/volcano-scope (public). It holds only
+  hand-written source; `.gitignore` keeps out cache/, generated site/ files, visuals/*.txt + mountains.json, experiment
+  images/arrays, reference-images/ (third-party scans), .claude/ and pages/ (its own repo for branch main).
+  Commits use the noreply address (set in this repo's .git/config too). Never merge `source` into `main`.
+
+## Ideas the user mentioned for later
+- Keep evolving the look; possibly more places/sheets (needs sheet codes for the ones missing from the UT list).
+- Option discussed, not done: stretch colours per mountain instead of the shared scale.

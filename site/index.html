@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ecuador in Contours</title>
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, precise, a night-time survey atlas
+   IDEA: a contour atlas plate: one long strip of the Andes, with each volcano pulled out as its own plate
+   PICTURE: the full Avenue of Volcanoes in height-coloured lines, plus a large 2D/3D viewer
+   COLOUR and TYPE: black ground; line palette teal to green to gold to coral to lilac to ice; Hanken Grotesk
+   LAYOUT: title + palette key, then overview strip (left) beside the mountain viewer (right); stacks on phones */
+:root{color-scheme:dark;--bg:#000;--ink:#eef0f4;--mute:#8f96a3;--line:#1c1f26;--acc:#f4a261}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1320px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(32px,5vw,52px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+p.lead{color:var(--mute);margin:0;max-width:70ch}
+.key{margin-top:18px;max-width:640px}
+.bar{height:10px;border-radius:5px;background:linear-gradient(90deg,#1d5f7a 0%,#2a9d8f 15.9%,#8ab94a 31.7%,#e9c46a 44.4%,#f4a261 57.1%,#e76f51 69.8%,#d16ba5 79.4%,#b8a1f0 87.3%,#f2f5ff 100%)}
+.ticks{position:relative;height:20px;font-size:13px;color:var(--mute)}
+.ticks span{position:absolute;transform:translateX(-50%);top:3px;white-space:nowrap}
+.ticks span:first-child{transform:none}.ticks span:last-child{transform:translateX(-100%)}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,8fr);gap:20px;margin-top:24px;align-items:start}
+.ov{position:relative;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000}
+@media(min-width:901px){.ov{position:sticky;top:16px}}
+.ov img{display:block;width:100%;height:auto}
+.hot{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;border-radius:50%;border:0;background:transparent;cursor:pointer}
+.hot::after{content:'';position:absolute;inset:12px;border-radius:50%;border:1.5px solid rgba(255,255,255,.0);transition:border-color .2s}
+.hot:hover::after,.hot[aria-pressed=true]::after{border-color:#fff}
+.hot:focus-visible{outline:2px solid var(--acc)}
+.ovcap{position:absolute;left:12px;bottom:10px;font-size:13px;color:var(--mute);background:rgba(0,0,0,.7);padding:2px 8px;border-radius:6px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.grp{font-size:13px;color:var(--mute);margin:12px 0 6px}.grp:first-child{margin-top:0}
+select{width:100%;max-width:420px;min-height:44px;background:#0a0b0e;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font:16px inherit}
+select.on{border-color:var(--acc)}
+.hot.sm{width:36px;height:36px;margin:-18px 0 0 -18px}.hot.sm::after{inset:10px}
+.pick button{background:#0a0b0e;border:1px solid var(--line);border-radius:999px;padding:9px 14px;min-height:44px;color:var(--mute);font:15px/1 inherit;cursor:pointer}
+.pick button[aria-pressed=true]{border-color:var(--acc);color:var(--ink);background:#1a120c}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px;margin:18px 0 10px}
+.head h2{font-size:32px;font-weight:500;margin:0;line-height:1.05}
+.head p{margin:4px 0 0;color:var(--mute);max-width:52ch}
+.figs{display:flex;gap:22px;flex-wrap:wrap}
+.figs div{font-size:13px;color:var(--mute)}.figs b{display:block;font-size:24px;font-weight:500;color:var(--ink);white-space:nowrap}
+.view{position:relative;aspect-ratio:1/1;max-height:78vh;width:100%;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:#000}
+.view img{width:100%;height:100%;object-fit:contain;display:block}
+#plot,#cv{position:absolute;inset:0;width:100%;height:100%}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;margin-top:12px;color:var(--mute);font-size:15px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{background:#0a0b0e;color:var(--mute);border:0;padding:10px 16px;min-height:44px;font:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:#1a120c;color:var(--ink)}
+.rp{background:#0a0b0e;color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-height:44px;font:inherit;cursor:pointer}.rp:hover{border-color:var(--acc)}
+input[type=range]{accent-color:var(--acc);width:160px}
+.hidden{display:none!important}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:22px;max-width:90ch}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}.ov{max-width:520px}}
+</style></head><body>
+<div class="band">
+<h1>Ecuador's volcanoes, drawn only in contour lines</h1>
+<p class="lead">Real elevation data, one line every 40 m on each mountain (20 m on the smallest, 200 m on the overview), coloured by height on one shared scale. Pick a peak on the strip, a mountain below, or a whole IGM map sheet, then switch to 3D.</p>
+<div class="key"><div class="bar"></div><div class="ticks"><span style="left:0">0 m</span><span style="left:31.7%">2,000</span><span style="left:57.1%">3,600</span><span style="left:79.4%">5,000</span><span style="left:100%">6,300 m</span></div></div>
+
+<div class="grid">
+ <div class="ov" id="ov"><img src="overview.webp" alt="Contour map of Ecuador's Avenue of Volcanoes, from Cayambe in the north to Sangay in the south"><span class="ovcap">Avenue of Volcanoes · 200 m lines · tap a peak</span></div>
+ <div>
+  <div class="grp">Great volcanoes</div><div class="pick" id="pickA"></div><div class="grp">Smaller peaks</div><div class="pick" id="pickB"></div><div class="grp">IGM 1:50,000 map sheets above 2,500 m <span id="nS"></span></div><select id="sheet" aria-label="Map sheet"><option value="">Choose a sheet…</option></select>
+  <div class="head"><div><h2 id="mName"></h2><p id="mBlurb"></p></div>
+   <div class="figs"><div><b id="mPeak"></b>highest point</div><div><b id="mRel"></b>relief</div><div><b id="mKm"></b>area</div><div><b id="mStep"></b>between lines</div></div></div>
+  <div class="view"><img id="img2d" alt=""><canvas id="cv" class="hidden" aria-label="Animated contour map"></canvas><div id="plot" class="hidden"></div><div id="msg" class="msg hidden"></div></div>
+  <div class="ctl">
+   <div class="seg" role="group" aria-label="View"><button id="b2" aria-pressed="true">2D map</button><button id="b3" aria-pressed="false">3D terrain</button></div>
+   <button id="replay" class="rp" type="button">▶ Replay rise</button><button id="pause" class="rp" type="button">❚❚ Pause pulse</button><label id="exl" class="hidden">Height exaggeration <input type="range" id="ex" min="1" max="3" step="0.25" value="1.5"> <span id="exv"></span></label>
+  </div>
+ </div>
+</div>
+<p class="note">Elevation: Mapzen/AWS Terrain Tiles (SRTM and other public sources), about 38 m per pixel for the mountains and 150 m for the overview. Sheet outlines follow the IGM 1:50,000 grid (15′ × 10′ per sheet), selected from the <a href="https://maps.lib.utexas.edu/maps/topo/ecuador/" style="color:inherit">UT Austin PCL collection</a> list. Peak heights are read from that data, so summits can come out a few tens of metres below official figures.</p>
+</div>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script>
+{
+const CS=[[0,'#1d5f7a'],[0.1587,'#2a9d8f'],[0.3175,'#8ab94a'],[0.4444,'#e9c46a'],[0.5714,'#f4a261'],[0.6984,'#e76f51'],[0.7937,'#d16ba5'],[0.873,'#b8a1f0'],[1,'#f2f5ff']];
+const CSR=CS.map(([t,c])=>[t,[1,3,5].map(i=>parseInt(c.substr(i,2),16))]);
+// colour of the shared height scale at h metres, optionally mixed toward white by w (0..1)
+function colAt(h,w){const t=Math.max(0,Math.min(1,h/6300));let i=1;while(i<CSR.length-1&&CSR[i][0]<t)i++;
+  const [t0,c0]=CSR[i-1],[t1,c1]=CSR[i],f=(t-t0)/((t1-t0)||1);
+  return 'rgb('+c0.map((v,k)=>{const x=v+(c1[k]-v)*f;return Math.round(x+(255-x)*(w||0));}).join(',')+')';}
+const $=id=>document.getElementById(id);
+const pickA=$('pickA'),pickB=$('pickB'),sheet=$('sheet'),ov=$('ov'),img=$('img2d'),plot=$('plot'),msg=$('msg'),ex=$('ex'),cv=$('cv'),cx=cv.getContext('2d'),view=document.querySelector('.view');
+let list=[],cur=null,mode='2d',cache={},cam=null,anim=null;
+const RM=window.matchMedia&&matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt=n=>n.toLocaleString('en-US');
+const DONE=1e9;
+function setHead(m){
+  $('mName').textContent=m.name;$('mBlurb').textContent=m.blurb;
+  $('mPeak').textContent=fmt(m.peak)+' m';$('mRel').textContent=fmt(m.peak-m.low)+' m';
+  $('mKm').textContent=m.km[0]+' × '+m.km[1]+' km';$('mStep').textContent=(m.step||40)+' m';
+  img.src=m.key+'.webp';img.alt='Contour map of '+m.name;
+}
+function stopAnim(){if(anim){cancelAnimationFrame(anim.raf);anim=null;}}
+/* ---------- 2D: canvas, one Path2D per contour level ---------- */
+function levels(d){
+  if(d.lv)return d.lv;
+  const map=new Map();let p=null;
+  for(let i=0;i<d.z.length;i++){const z=d.z[i];
+    if(z===null){p=null;continue;}
+    if(!p){if(!map.has(z))map.set(z,new Path2D());p=map.get(z);p.moveTo(d.x[i],-d.y[i]);}else p.lineTo(d.x[i],-d.y[i]);}
+  return d.lv=[...map.entries()].sort((a,b)=>a[0]-b[0]);
+}
+function draw2d(L,dir,full){dir=dir||1;
+  const m=cur,d=cache[m.key];if(!d||mode!=='2d')return;
+  const r=view.getBoundingClientRect(),dpr=window.devicePixelRatio||1,cw=Math.round(r.width*dpr),ch=Math.round(r.height*dpr);
+  if(cv.width!==cw||cv.height!==ch){cv.width=cw;cv.height=ch;}
+  cx.setTransform(1,0,0,1,0,0);cx.fillStyle='#000';cx.fillRect(0,0,cw,ch);
+  const W=m.km[0],H=m.km[1],s=Math.min(cw/W,ch/H),ox=(cw-W*s)/2,oy=(ch-H*s)/2,st=m.step||40;
+  cx.setTransform(s,0,0,s,ox,oy+H*s);cx.lineJoin='round';cx.lineCap='round';
+  for(const [z,p] of levels(d)){
+    if(!full&&z>L+st*0.5)break;
+    let w=0;if(L<DONE){const k=(L-z)/st*dir;w=Math.abs(k)<0.5?0.85:(k>0&&k<4?0.5*(1-(k-0.5)/3.5):0);}
+    cx.globalAlpha=(full&&L<DONE&&w===0)?0.45:1;   // pulse + trail behind it, same thickness
+    cx.strokeStyle=colAt(z,w);cx.lineWidth=(z%200===0?1.7:0.95)*dpr/s;cx.stroke(p);
+  }
+  cx.globalAlpha=1;
+}
+/* ---------- 3D: Plotly ---------- */
+function frame3d(L,grow,dir,full){dir=dir||1;
+  const m=cur,d=cache[m.key];if(!d||mode!=='3d')return;
+  if(!d.xs){const ny=d.surf.length,nx=d.surf[0].length;d.xs=[...Array(nx).keys()].map(i=>i*d.step);d.ys=[...Array(ny).keys()].map(i=>i*d.step);d.sz=d.surf.map(r=>r.map(v=>v-70));}
+  const st=m.step||40,done=L>=DONE;
+  const z=(done||full)?d.z:d.z.map(v=>v!==null&&v<=L-st*0.5?v:null);
+  const tz=done?[]:d.z.map(v=>{if(v===null)return null;const k=(L-v)/st*dir;return k>=0.5&&k<3.5?v:null;});
+  const pz=done?[]:d.z.map(v=>v!==null&&v>L-st*0.5&&v<=L+st*0.5?v:null);
+  const surf={type:'surface',x:d.xs,y:d.ys,z:d.sz,showscale:false,hoverinfo:'skip',
+    colorscale:[[0,'#020203'],[1,'#07080b']],lighting:{ambient:1,diffuse:0,specular:0}};
+  const lines={type:'scatter3d',mode:'lines',x:d.x,y:d.y,z,hoverinfo:'z',hovertemplate:'%{z} m<extra></extra>',
+    line:{color:z.map(v=>v===null?0:v),colorscale:CS,cmin:0,cmax:6300,width:2},opacity:(full&&!done)?0.45:1};
+  const pulse={type:'scatter3d',mode:'lines',x:d.x,y:d.y,z:pz,hoverinfo:'skip',line:{color:colAt(L,0.85),width:2}};
+  const ax={visible:false,showgrid:false,zeroline:false,showbackground:false};
+  const k=Number(ex.value),W=m.km[0],H=m.km[1],R=Math.max((m.peak-m.low)/1000*k*grow,0.02),s=1.6/Math.max(W,H);
+  const trail={type:'scatter3d',mode:'lines',x:d.x,y:d.y,z:tz,hoverinfo:'skip',line:{color:colAt(L,0.35),width:2}};
+  Plotly.react(plot,[surf,lines,trail,pulse],{paper_bgcolor:'#000',margin:{l:0,r:0,t:0,b:0},showlegend:false,uirevision:m.key,
+    scene:{xaxis:ax,yaxis:ax,zaxis:{...ax,range:[m.low-80,m.peak+20]},bgcolor:'#000',aspectmode:'manual',aspectratio:{x:W*s,y:H*s,z:R*s},
+      camera:cam||{eye:{x:0.9,y:-1.25,z:0.75}},uirevision:m.key}},{displayModeBar:false,responsive:true});
+  $('exv').textContent=k+'×';
+}
+function render(L,grow,dir,full){mode==='3d'?frame3d(L,grow,dir,full):draw2d(L,dir,full);}
+function still(){stopAnim();if(cur&&cache[cur.key])render(DONE,1);}
+/* ---------- the sweep: after the rise, the pulse travels down to the lowest line and back up, forever ---------- */
+let paused=false;
+function scan(m,dur){
+  if(paused){render(DONE,1);anim=null;setPause();return;}
+  const st=m.step||40,lo=Math.ceil(m.low/st)*st,hi=Math.floor(m.peak/st)*st,half=Math.max(4000,dur),t0=performance.now();
+  let last=null;anim={raf:0,scan:true};setPause();
+  const tick=now=>{
+    if(!anim)return;
+    if(!dragging){
+      const ph=((now-t0)/half)%2, c=0.5+0.5*Math.cos(Math.PI*ph);            // starts at the top, eases down, then up
+      const L=lo+Math.round((hi-lo)*c/st)*st, dir=ph<1?-1:1;
+      if(L!==last){last=L;render(L,1,dir,true);}
+    }
+    anim.raf=requestAnimationFrame(tick);
+  };
+  anim.raf=requestAnimationFrame(tick);
+}
+let dragging=false;
+function setPause(){const b=$('pause');if(b)b.textContent=paused?'▶ Resume pulse':'❚❚ Pause pulse';}
+/* ---------- the rise: lowest level to the summit, one level per step ---------- */
+function play(){
+  stopAnim();const m=cur;if(!cache[m.key])return;
+  if(RM){render(DONE,1);return;}
+  const dur=Math.min(9000,3500+(m.peak-m.low)*1.6),t0=performance.now();
+  const ease=t=>t<.5?2*t*t:1-Math.pow(-2*t+2,2)/2;
+  const st=m.step||40,span=m.peak-m.low+st;let L=Math.ceil(m.low/st)*st;
+  anim={raf:0};
+  const tick=now=>{
+    if(!anim)return;
+    const el=now-t0,target=m.low+span*Math.min(1,el/dur);
+    if(el>dur*2.2||L>m.peak+st){scan(m,dur);return;}
+    if(target>=L){render(L,0.08+0.92*ease(Math.min(1,(L-m.low)/span)));L+=st;}
+    anim.raf=requestAnimationFrame(tick);
+  };
+  anim.raf=requestAnimationFrame(tick);
+}
+function show(){
+  // which layer is visible: canvas once data is in, the picture as fallback while loading (2D)
+  const has=!!(cur&&cache[cur.key]);
+  img.classList.toggle('hidden',!(mode==='2d'&&!has));cv.classList.toggle('hidden',!(mode==='2d'&&has));plot.classList.toggle('hidden',mode!=='3d');
+}
+function load(){
+  const m=cur;show();
+  if(cache[m.key]){msg.classList.add('hidden');play();return;}
+  if(mode==='3d'){msg.textContent='Loading terrain…';msg.classList.remove('hidden');}
+  fetch(m.key+'.json').then(r=>r.json()).then(d=>{cache[m.key]=d;if(cur===m){msg.classList.add('hidden');show();play();}})
+   .catch(()=>{if(mode==='3d')msg.textContent='Could not load the 3D data.';});
+}
+function setMode(md){
+  if(md===mode)return;stopAnim();mode=md;
+  $('b2').setAttribute('aria-pressed',md==='2d');$('b3').setAttribute('aria-pressed',md==='3d');
+  $('exl').classList.toggle('hidden',md!=='3d');msg.classList.add('hidden');
+  load();
+}
+function select(key){
+  stopAnim();cur=list.find(m=>m.key===key);cam=null;
+  for(const b of [...pickA.children,...pickB.children])b.setAttribute('aria-pressed',b.dataset.k===key);
+  const isS=cur.group==='ign'||cur.group==='sheet';sheet.value=isS?key:'';sheet.classList.toggle('on',isS);
+  view.style.aspectRatio=cur.km[0]+' / '+cur.km[1];
+  for(const h of ov.querySelectorAll('.hot'))h.setAttribute('aria-pressed',h.dataset.k===key);
+  setHead(cur);if(mode==='3d')Plotly.purge(plot);
+  load();
+}
+fetch('index.json').then(r=>r.json()).then(j=>{
+  list=j;
+  const og={};for(const [g,l] of [['sheet','Your sheet'],['North','North · Carchi to Pichincha'],['Central','Central · Cotopaxi to Chimborazo'],['South','South · Cañar to Loja']]){og[g]=document.createElement('optgroup');og[g].label=l;sheet.append(og[g]);}
+  const sh=j.filter(m=>m.group==='ign'||m.group==='sheet').sort((a,b)=>(b.N||0)-(a.N||0));
+  for(const m of sh){const o=document.createElement('option');o.value=m.key;o.textContent=m.group==='sheet'?m.name:m.name+' · '+m.code+' · '+fmt(m.peak)+' m';(og[m.group==='sheet'?'sheet':m.region]).append(o);}
+  $('nS').textContent='('+sh.filter(m=>m.group==='ign').length+')';
+  sheet.onchange=()=>{if(sheet.value)select(sheet.value);};
+  for(const m of j){
+    if(m.group==='ign'||m.group==='sheet')continue;
+    const b=document.createElement('button');b.dataset.k=m.key;b.textContent=m.name;b.onclick=()=>select(m.key);(m.group==='small'?pickB:pickA).append(b);
+    if(m.ox!=null){const h=document.createElement('button');h.className=m.group==='small'?'hot sm':'hot';h.dataset.k=m.key;h.style.left=m.ox+'%';h.style.top=m.oy+'%';
+      h.setAttribute('aria-label',m.name);h.title=m.name;h.onclick=()=>select(m.key);ov.append(h);}
+  }
+  select('chimborazo');
+}).catch(()=>{$('mName').textContent='Could not load the mountain list.';});
+$('b2').onclick=()=>setMode('2d');$('b3').onclick=()=>setMode('3d');ex.oninput=()=>{if(anim&&anim.scan)return;still();};$('replay').onclick=play;
+$('pause').onclick=()=>{paused=!paused;setPause();if(paused){if(anim&&anim.scan){stopAnim();render(DONE,1);}}else if(!anim&&cur&&cache[cur.key])scan(cur,Math.min(9000,3500+(cur.peak-cur.low)*1.6));};
+plot.addEventListener('pointerdown',()=>dragging=true);window.addEventListener('pointerup',()=>dragging=false);
+const ro=new ResizeObserver(()=>{if(mode==='2d'&&!anim&&cur&&cache[cur.key])draw2d(DONE);});ro.observe(view);
+plot.addEventListener('mouseup',()=>{try{const c=plot._fullLayout&&plot._fullLayout.scene&&plot._fullLayout.scene._scene.getCamera();if(c)cam=c;}catch(e){}});
+}
+</script>
+</body></html>

@@ -1,0 +1,23 @@
+# --- Python / tooling
+pipeline/build/
+__pycache__/
+*.pyc
+.DS_Store
+.venv/
+
+# --- private or local only
+.claude/
+reference-images/
+
+# --- generated (rebuild with the pipeline; see README)
+cache/
+site/*
+!site/index.html
+visuals/*.txt
+visuals/mountains.json
+experiments/**/*.png
+experiments/**/*.npy
+experiments/**/*.json
+
+# --- the public GitHub Pages copy is its own repository (branch main of volcano-scope)
+pages/

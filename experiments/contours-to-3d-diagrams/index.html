@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Contours to 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;500;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: quiet, technical, a field-survey instrument at night
+   IDEA: the reading chart come alive: map view on the left, terrain on the right
+   PICTURE: large rotatable 3D surface with amber contour lines on black
+   COLOUR and TYPE: black ground, amber lines #ffb060, muted sand text; Hanken Grotesk
+   LAYOUT: title strip, shape picker row, then map view + 3D view side by side, stacking on phones */
+:root{color-scheme:dark;--bg:#000;--ink:#efe6da;--mute:#9c8f80;--amb:#ffb060;--line:#2a2018}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'Hanken Grotesk',system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px);max-width:1240px;margin:0 auto}
+h1{font-weight:300;font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+p.lead{color:var(--mute);margin:0;max-width:68ch}
+.pick{display:flex;gap:10px;overflow-x:auto;padding:4px 0 12px;margin-top:20px}
+.pick button{flex:none;background:#0b0806;border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer;width:118px;min-height:44px;color:var(--mute);font:13px/1.3 inherit;text-align:left}
+.pick button img{display:block;width:100%;height:52px;object-fit:contain;margin-bottom:6px}
+.pick button[aria-pressed=true]{border-color:var(--amb);color:var(--ink)}
+.pick button:focus-visible,input:focus-visible{outline:2px solid var(--amb);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:16px;margin-top:8px}
+.panel{background:#050403;border:1px solid var(--line);border-radius:14px;padding:14px;display:flex;flex-direction:column}
+.panel h2{font-size:13px;font-weight:500;color:var(--mute);margin:0 0 8px}
+.map{flex:1;display:grid;place-items:center;min-height:200px}
+.map img{width:100%;max-height:300px;object-fit:contain;image-rendering:auto}
+#plot{height:min(62vh,520px);min-height:340px}
+.ctl{display:flex;flex-wrap:wrap;gap:18px;align-items:center;margin-top:10px;font-size:14px;color:var(--mute)}
+input[type=range]{accent-color:var(--amb);width:160px}
+.how{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-top:20px}
+.how div{border-top:1px solid var(--line);padding-top:10px;font-size:15px;color:var(--mute)}
+.how b{display:block;color:var(--ink);font-weight:500;margin-bottom:2px}
+.note{font-size:13px;color:var(--mute);margin-top:18px}
+@media(max-width:700px){.stage,.how{grid-template-columns:minmax(0,1fr)}}
+</style></head><body>
+<div class="band">
+<h1>Your reading chart, turned into terrain</h1>
+<p class="lead">Each drawing was read only by the rules: rings inside rings step up one level, and the surface is filled in between. Pick a shape, then drag to rotate.</p>
+<div class="pick" id="pick"></div>
+<div class="stage">
+ <div class="panel"><h2>Map view: lines extracted from your chart</h2><div class="map"><img id="mapimg" alt="Contour lines of the selected shape"></div><div id="lvl" class="note"></div></div>
+ <div class="panel"><h2>3D view: built from nesting depth</h2><div id="plot"></div>
+  <div class="ctl"><label>Vertical exaggeration <input type="range" id="ex" min="0.3" max="2.5" step="0.1" value="1"></label><label><input type="checkbox" id="lines" checked> Contour lines</label></div></div>
+</div>
+<div class="how">
+ <div><b>1. Find the rings</b>Lines are separated from the paper, and each enclosed space between them becomes a region.</div>
+ <div><b>2. Count the nesting</b>Starting from the outside, each line crossed adds one contour interval of height.</div>
+ <div><b>3. Fill the surface</b>Heights are smoothed between lines, so tight spacing becomes steep and wide spacing gentle.</div>
+</div>
+<p class="note">Heights are in contour steps (no labels on these drawings). On a real map, one labelled line plus the interval turns steps into metres.</p>
+</div>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+<script>
+{
+const names=['Two tops, one higher','Single sharp peak','Broad twin plateau','Steep face, long tail','Gentle ramp, steep end','Two peaks with a saddle'];
+const pick=document.getElementById('pick'),img=document.getElementById('mapimg'),plot=document.getElementById('plot'),ex=document.getElementById('ex'),lines=document.getElementById('lines'),lvl=document.getElementById('lvl');
+let data=[],cur=0,cam=null;
+function render(){
+  const d=data[cur];
+  const trace={type:'surface',z:d.z,showscale:false,
+    colorscale:[[0,'#050302'],[0.5,'#2a1608'],[1,'#6b3a12']],
+    lighting:{ambient:0.55,diffuse:0.7,specular:0.15,roughness:0.8},lightposition:{x:-200,y:100,z:400},
+    contours:{z:{show:lines.checked,start:0.5,end:d.levels+0.5,size:1,color:'#ffb060',width:3}},
+    hoverinfo:'none'};
+  const ax={visible:false,showgrid:false,zeroline:false,showbackground:false};
+  const nx=d.z[0].length,ny=d.z.length;
+  const layout={paper_bgcolor:'#050403',margin:{l:0,r:0,t:0,b:0},
+    scene:{xaxis:ax,yaxis:ax,zaxis:ax,bgcolor:'#050403',aspectmode:'manual',
+      aspectratio:{x:1.6,y:1.6*ny/nx,z:0.35*Number(ex.value)},
+      camera:cam||{eye:{x:0.2,y:-1.7,z:0.9}}}};
+  Plotly.react(plot,[trace],layout,{displayModeBar:false,responsive:true});
+  img.src=d.png;
+  lvl.textContent=d.levels+' nested levels found';
+}
+function select(i){cur=i;[...pick.children].forEach((b,j)=>b.setAttribute('aria-pressed',j===i));render();}
+fetch('data.json').then(r=>r.json()).then(j=>{
+  data=j;
+  j.forEach((d,i)=>{const b=document.createElement('button');const im=document.createElement('img');im.src=d.png;im.alt='';b.append(im,document.createTextNode(names[i]));b.onclick=()=>select(i);pick.append(b);});
+  select(0);
+  plot.on('plotly_relayout',e=>{if(e['scene.camera'])cam=e['scene.camera'];});
+}).catch(()=>{lvl.textContent='Could not load the terrain data.';});
+ex.oninput=render;lines.onchange=render;
+}
+</script>
+</body></html>

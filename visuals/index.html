@@ -1,0 +1,325 @@
+<meta charset="utf-8">
+<title>Avenue of Volcanoes in Motion</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500&display=swap">
+<style>
+/* LAYOUT: one 16:9 survey plate, edge to edge on black; name and altimeter set into its corners; the route of 19 peaks underneath */
+:root{
+  color-scheme:dark;
+  --bg:#000; --ink:#eef0f4; --mute:#8b93a1; --rule:#1b1e25; --chip:#0a0b0e; --acc:#f4a261;
+  --sans:'Hanken Grotesk',system-ui,-apple-system,'Segoe UI',sans-serif;
+}
+html,body{height:100%}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 var(--sans);overflow-x:clip}
+main{min-height:100%;display:flex;flex-direction:column;justify-content:center;gap:14px;
+  padding-block:16px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.stage{position:relative;width:min(100%,calc((100svh - 130px) * 16 / 9));max-width:100%;aspect-ratio:16/9;margin:0 auto;
+  background:var(--bg);overflow:hidden;container-type:inline-size;border-radius:6px}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y;cursor:grab}
+.scrim{position:absolute;inset:0;pointer-events:none;background:linear-gradient(to top,rgba(0,0,0,.9),rgba(0,0,0,.55) 16%,transparent 34%),linear-gradient(to bottom,rgba(0,0,0,.8),transparent 13%)}
+.tl,.bl,.br{position:absolute;pointer-events:none;text-shadow:0 0 12px #000,0 0 3px #000}
+.tl{left:2.4cqw;top:2.2cqw;font-size:max(11px,1.05cqw);letter-spacing:.14em;text-transform:uppercase;color:var(--mute)}
+.tl b{font-weight:500;color:var(--ink)}
+.bl{left:2.4cqw;bottom:2.2cqw;transition:opacity .5s}
+.bl h1{margin:0;font-weight:300;font-size:max(24px,4.4cqw);line-height:1;letter-spacing:-.01em}
+.bl p{margin:.5em 0 0;font-size:max(12px,1.15cqw);color:var(--mute);font-variant-numeric:tabular-nums}
+.bl p b{color:var(--ink);font-weight:500}
+.br{right:2.4cqw;bottom:2.2cqw;width:max(150px,19cqw);display:grid;gap:max(8px,1cqw);font-size:max(11px,1cqw);color:var(--mute);font-variant-numeric:tabular-nums}
+.alt{position:relative;height:max(5px,.42cqw);border-radius:9px;
+  background:linear-gradient(90deg,#1d5f7a 0%,#2a9d8f 15.9%,#8ab94a 31.7%,#e9c46a 44.4%,#f4a261 57.1%,#e76f51 69.8%,#d16ba5 79.4%,#b8a1f0 87.3%,#f2f5ff 100%)}
+.alt i{position:absolute;top:50%;width:2px;height:280%;background:var(--ink);transform:translate(-50%,-50%);border-radius:1px;box-shadow:0 0 6px #fff}
+.row{display:flex;justify-content:space-between;gap:8px}
+.row b{color:var(--ink);font-weight:500}
+.sb{transition:opacity .3s;display:flex;align-items:center;gap:8px}
+.sb span{height:max(4px,.35cqw);border:1px solid var(--mute);border-top:0}
+.msg{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:max(13px,1.2cqw)}
+.bar{width:min(100%,calc((100svh - 130px) * 16 / 9));margin:0 auto;display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px}
+.route{flex:1 1 320px;display:flex;align-items:stretch;gap:3px;min-width:0}
+.route button{flex:1;min-width:0;height:34px;padding:0;border:0;background:transparent;cursor:pointer;display:flex;align-items:center}
+.route button::before{content:'';display:block;width:100%;height:3px;border-radius:2px;background:var(--c);opacity:.35;transition:opacity .3s,height .3s}
+.route button[aria-current=true]::before{opacity:1;height:7px}
+.route button:hover::before{opacity:.8}
+.ctl{display:flex;gap:6px}
+.ctl button{min-width:44px;height:40px;padding:0 14px;border:1px solid var(--rule);border-radius:9px;background:var(--chip);color:var(--ink);font:inherit;cursor:pointer}
+.ctl button:hover{border-color:#3a3f4a}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.note{width:min(100%,calc((100svh - 130px) * 16 / 9));margin:0 auto;font-size:12px;color:var(--mute)}
+.stage:fullscreen{width:100vw;max-height:100vh;border-radius:0}
+@media (max-width:600px){.br .row:first-child{display:none}}
+</style>
+
+<main>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="Animated 3D contour map: lines rise to each summit, then the terrain morphs into the next volcano"></canvas>
+    <div class="scrim"></div>
+    <div class="tl"><b>Ecuador in Contours</b> · Avenue of Volcanoes, north to south</div>
+    <div class="bl" id="lab"><h1 id="nm">Loading</h1><p id="meta">&nbsp;</p></div>
+    <div class="br">
+      <div class="row"><span>pulse line</span><b id="pz">–</b></div>
+      <div class="alt"><i id="pm" style="left:0"></i></div>
+      <div class="row"><span>0 m</span><span>6,300 m</span></div>
+      <div class="sb" id="sb"><span id="sbl" style="width:40px"></span><em id="sbt" style="font-style:normal;white-space:nowrap"></em></div>
+    </div>
+    <div class="msg" id="msg">Loading terrain…</div>
+  </div>
+  <div class="bar">
+    <div class="route" id="route" role="group" aria-label="Volcanoes, north to south"></div>
+    <div class="ctl">
+      <button id="prev" type="button" aria-label="Previous volcano">←</button>
+      <button id="pause" type="button">Pause</button>
+      <button id="next" type="button" aria-label="Next volcano">→</button>
+      <button id="b3" type="button">Flat map</button>
+      <button id="fs" type="button">Full screen</button>
+    </div>
+  </div>
+  <p class="note">Real elevation (Mapzen/AWS Terrain Tiles), one line every 40 m (20 m on Ilaló), every 200 m drawn heavier, coloured on one height scale. Each frame is centred on its summit, the highest point in view. In 3D, heights are exaggerated 2.2×; drag to turn the view, double-click to reset. Keys: ← → to change volcano, space to pause.</p>
+</main>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const cv=$('cv'),stage=$('stage');
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const fmt=n=>Math.round(n).toLocaleString('en-US');
+// shared height palette (CLAUDE.md, pipeline/style.py): metres -> colour
+const STOPS=[[0,'#1d5f7a'],[1000,'#2a9d8f'],[2000,'#8ab94a'],[2800,'#e9c46a'],[3600,'#f4a261'],[4400,'#e76f51'],[5000,'#d16ba5'],[5500,'#b8a1f0'],[6300,'#f2f5ff']]
+  .map(([h,c])=>[h,[1,3,5].map(i=>parseInt(c.substr(i,2),16))]);
+function rgb(h){h=Math.max(0,Math.min(6300,h));let i=1;while(i<STOPS.length-1&&STOPS[i][0]<h)i++;
+  const [h0,c0]=STOPS[i-1],[h1,c1]=STOPS[i],f=(h-h0)/(h1-h0);return 'rgb('+c0.map((v,k)=>Math.round(v+(c1[k]-v)*f))+')';}
+
+/* ---------- WebGL2. Lines: every contour segment is one instanced quad, placed in 3D and widened in screen space;
+   pulse, trail, ghosting and colour are computed per line in the shader. Ground: a black copy of the terrain drawn
+   70 m below the lines (as on the site) so ridges hide what is behind them. 2D = the same scene seen from straight above, flat. ---------- */
+const gl=cv.getContext('webgl2',{antialias:false,alpha:false,premultipliedAlpha:false});
+const COMMON=`
+uniform mat4 VP; uniform vec2 gs, gc; uniform float zb, zs;
+vec3 world(vec2 g,float h){ return vec3((g.x-gc.x)*gs.x,(h-zb)*zs,(g.y-gc.y)*gs.y); }`;
+const VS=`#version 300 es
+in vec2 corner; in vec4 seg; in float z;
+uniform vec2 res; uniform float lw, P, dir, ghost, fine;
+uniform vec3 C[9]; uniform float Hs[9];
+out vec3 vCol; out float vA, vEdge, vHalf;
+${COMMON}
+vec3 pal(float h){ h=clamp(h,0.,6300.); vec3 c=C[0];
+  for(int i=1;i<9;i++){ float t=clamp((h-Hs[i-1])/(Hs[i]-Hs[i-1]),0.,1.); if(h>=Hs[i-1]) c=mix(C[i-1],C[i],t); } return c; }
+void main(){
+  vec4 c0=VP*vec4(world(seg.xy,z),1.), c1=VP*vec4(world(seg.zw,z),1.);
+  vec2 h=res*0.5, s0=c0.xy/c0.w*h, s1=c1.xy/c1.w*h, d=s1-s0; float L=length(d); d= L>1e-4 ? d/L : vec2(1.,0.);
+  vec2 n=vec2(-d.y,d.x);
+  bool major=abs(mod(z+0.5,200.)-0.5)<1.;
+  float w=(major?1.6:0.9)*lw; vHalf=w*0.5;
+  float e=corner.y*(vHalf+1.); vEdge=e;
+  vec4 c=mix(c0,c1,corner.x);
+  c.xy+=(d*(corner.x*2.-1.)*vHalf+n*e)/h*c.w;
+  gl_Position=c;
+  float a= z<=P+0.01 ? 1. : ghost;
+  if(abs(mod(z+0.5,40.)-0.5)>1.) a*=fine;
+  float k=(P-z)/40.*dir, wm=0.;
+  if(abs(k)<0.5){ wm=0.85; a=1.; } else if(k>0. && k<4.) wm=0.5*(1.-(k-0.5)/3.5);
+  vec3 col=pal(z); vCol=col+(1.-col)*wm; vA=a;
+}`;
+const FS=`#version 300 es
+precision mediump float;
+in vec3 vCol; in float vA, vEdge, vHalf; out vec4 o;
+void main(){ float aa=clamp(vHalf+0.5-abs(vEdge),0.,1.); o=vec4(vCol*vA*aa,1.); }`;
+const GVS=`#version 300 es
+in vec2 ij; in float hgt; uniform float drop;
+${COMMON}
+void main(){ vec3 p=world(ij,hgt); p.y-=drop; gl_Position=VP*vec4(p,1.); }`;
+const GFS=`#version 300 es
+precision mediump float; out vec4 o; void main(){ o=vec4(0.,0.,0.,1.); }`;
+let prog,gprog,U={},G={},segBuf,hBuf,vao,gvao,inst=0,nIdx=0;
+function initGL(){
+  const sh=(t,src)=>{const s=gl.createShader(t);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(s);return s;};
+  const link=(v,f)=>{const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,v));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,f));gl.linkProgram(p);
+    if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw gl.getProgramInfoLog(p);return p;};
+  prog=link(VS,FS);gprog=link(GVS,GFS);
+  gl.useProgram(prog);
+  for(const u of['res','lw','P','dir','ghost','fine','C','Hs','VP','gs','gc','zb','zs'])U[u]=gl.getUniformLocation(prog,u);
+  for(const u of['VP','gs','gc','zb','zs','drop'])G[u]=gl.getUniformLocation(gprog,u);
+  gl.uniform3fv(U.C,STOPS.flatMap(s=>s[1].map(v=>v/255)));gl.uniform1fv(U.Hs,STOPS.map(s=>s[0]));
+  vao=gl.createVertexArray();gl.bindVertexArray(vao);
+  const cb=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,cb);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([0,-1,1,-1,0,1,1,1]),gl.STATIC_DRAW);
+  let l=gl.getAttribLocation(prog,'corner');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
+  segBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,segBuf);
+  l=gl.getAttribLocation(prog,'seg');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,20,0);gl.vertexAttribDivisor(l,1);
+  l=gl.getAttribLocation(prog,'z');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,1,gl.FLOAT,false,20,16);gl.vertexAttribDivisor(l,1);
+  // ground mesh: static grid positions + per-vertex height (re-uploaded whenever the terrain changes)
+  gvao=gl.createVertexArray();gl.bindVertexArray(gvao);
+  const ij=new Float32Array(GW*GH*2);for(let i=0;i<GH;i++)for(let j=0;j<GW;j++){ij[(i*GW+j)*2]=j;ij[(i*GW+j)*2+1]=i;}
+  const ib=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,ib);gl.bufferData(gl.ARRAY_BUFFER,ij,gl.STATIC_DRAW);
+  l=gl.getAttribLocation(gprog,'ij');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,2,gl.FLOAT,false,0,0);
+  hBuf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,hBuf);gl.bufferData(gl.ARRAY_BUFFER,GW*GH*4,gl.DYNAMIC_DRAW);
+  l=gl.getAttribLocation(gprog,'hgt');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,1,gl.FLOAT,false,0,0);
+  const idx=new Uint32Array((GW-1)*(GH-1)*6);let q=0;
+  for(let i=0;i<GH-1;i++)for(let j=0;j<GW-1;j++){const a=i*GW+j,b=a+1,c=a+GW,d=c+1;idx[q++]=a;idx[q++]=c;idx[q++]=b;idx[q++]=b;idx[q++]=c;idx[q++]=d;}
+  const eb=gl.createBuffer();gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,eb);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW);nIdx=q;
+  gl.bindVertexArray(null);
+}
+function upload(n,F){inst=n;gl.bindBuffer(gl.ARRAY_BUFFER,segBuf);gl.bufferData(gl.ARRAY_BUFFER,OUT.subarray(0,n*5),gl.DYNAMIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER,hBuf);gl.bufferSubData(gl.ARRAY_BUFFER,0,F);}
+/* ---------- camera: column-major 4x4 ---------- */
+function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+function persp(fy,as,n,f){const t=1/Math.tan(fy/2);return [t/as,0,0,0,0,t,0,0,0,0,(f+n)/(n-f),-1,0,0,2*f*n/(n-f),0];}
+function look(e,c,u){let z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]];let l=Math.hypot(...z);z=z.map(v=>v/l);
+  let x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot(...x);x=x.map(v=>v/l);
+  const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]],d=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+  return [x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-d(x,e),-d(y,e),-d(z,e),1];}
+const FOV=20*Math.PI/180,EX=2.2;           // EX: height exaggeration in 3D
+let lw=1,m3=RM?0:1,m3T=m3,dragAz=0,dragEl=0;  // m3: 0 = flat map from above, 1 = tilted 3D
+function size(){const r=stage.getBoundingClientRect(),dpr=Math.min(2,devicePixelRatio||1);
+  const w=Math.min(2560,Math.round(r.width*dpr)),h=Math.round(w*9/16);
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;}lw=Math.max(.8,Math.min(1.8,r.width/1280))*dpr;}
+// geo: the terrain currently shown, {kmW, kmH, low, peak} (blended during a morph)
+function draw(P,dir,ghost,fine,geo,tsec){
+  const s3=m3*m3*(3-2*m3);                 // smoothed 2D<->3D blend
+  const hw=1,hh=geo.kmH/geo.kmW,zs=EX*2/geo.kmW/1000*s3,top=(geo.peak-geo.low)*zs;
+  const el=(90-(90-30-dragEl)*s3)*Math.PI/180, az=(dragAz+(RM?0:14*Math.sin(tsec*2*Math.PI/48)))*s3*Math.PI/180;
+  const D=hh/Math.tan(FOV/2)*(1-0.02*s3), tgt=[0,top*0.3,hh*0.1*s3];
+  const ce=Math.cos(el),se=Math.sin(el),eye=[tgt[0]+D*ce*Math.sin(az),tgt[1]+D*se,tgt[2]+D*ce*Math.cos(az)];
+  const up=[-se*Math.sin(az),ce,-se*Math.cos(az)];
+  const VP=mul(persp(FOV,16/9,0.05,40),look(eye,tgt,up));
+  const gs=[2*hw/(GW-1),2*hh/(GH-1)],gc=[(GW-1)/2,(GH-1)/2];
+  gl.viewport(0,0,cv.width,cv.height);gl.clearColor(0,0,0,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  // ground (depth only matters; it is black)
+  gl.useProgram(gprog);gl.bindVertexArray(gvao);gl.disable(gl.BLEND);gl.depthMask(true);
+  gl.uniformMatrix4fv(G.VP,false,VP);gl.uniform2fv(G.gs,gs);gl.uniform2fv(G.gc,gc);gl.uniform1f(G.zb,geo.low);gl.uniform1f(G.zs,zs);
+  gl.uniform1f(G.drop,70*zs+0.004);
+  gl.drawElements(gl.TRIANGLES,nIdx,gl.UNSIGNED_INT,0);
+  // lines
+  gl.useProgram(prog);gl.bindVertexArray(vao);gl.enable(gl.BLEND);gl.blendEquation(gl.MAX);gl.blendFunc(gl.ONE,gl.ONE);gl.depthMask(false);
+  gl.uniformMatrix4fv(U.VP,false,VP);gl.uniform2fv(U.gs,gs);gl.uniform2fv(U.gc,gc);gl.uniform1f(U.zb,geo.low);gl.uniform1f(U.zs,zs);
+  gl.uniform2f(U.res,cv.width,cv.height);gl.uniform1f(U.lw,lw);
+  gl.uniform1f(U.P,P);gl.uniform1f(U.dir,dir);gl.uniform1f(U.ghost,ghost);gl.uniform1f(U.fine,fine);
+  if(inst)gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,inst);
+}
+
+/* ---------- data: base64 of gzip'd int16 row deltas, 0.25 m units ---------- */
+let GW,GH,LIST=[];const FIELD={},PEND={};
+function grid(m){
+  if(FIELD[m.key])return Promise.resolve(FIELD[m.key]);
+  return PEND[m.key]||(PEND[m.key]=(async()=>{
+    const b64=(await (await fetch(m.key+'.txt')).text()).trim(),bin=atob(b64);
+    let buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
+    if(buf[0]===0x1f&&buf[1]===0x8b) buf=new Uint8Array(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+    const d=new Int16Array(buf.buffer,buf.byteOffset,GW*GH),F=new Float32Array(GW*GH);
+    for(let i=0;i<GH;i++){let s=0;for(let j=0;j<GW;j++){s+=d[i*GW+j];F[i*GW+j]=s*0.25;}}
+    return FIELD[m.key]=F;})().catch(e=>{delete PEND[m.key];throw e;}));
+}
+/* ---------- marching squares straight into one flat buffer: x0,y0,x1,y1,z per segment ---------- */
+let OUT=new Float32Array(1<<21),N=0;
+function put(x0,y0,x1,y1,z){if(N*5+5>OUT.length){const o=new Float32Array(OUT.length*2);o.set(OUT);OUT=o;}const q=N*5;OUT[q]=x0;OUT[q+1]=y0;OUT[q+2]=x1;OUT[q+3]=y1;OUT[q+4]=z;N++;}
+function trace(F,step){
+  N=0;const inv=1/step;
+  for(let i=0;i<GH-1;i++){const r0=i*GW,r1=r0+GW;
+    for(let j=0;j<GW-1;j++){
+      const a=F[r0+j],b=F[r0+j+1],c=F[r1+j+1],d=F[r1+j];
+      const lo=Math.min(a,b,c,d),hi=Math.max(a,b,c,d);
+      const kb=Math.floor(hi*inv);let k=Math.floor(lo*inv)+1;
+      for(;k<=kb;k++){const z=k*step;
+        const cs=(a>=z?8:0)|(b>=z?4:0)|(c>=z?2:0)|(d>=z?1:0);
+        const tx=j+(z-a)/(b-a),ry=i+(z-b)/(c-b),bx=j+(z-d)/(c-d),ly=i+(z-a)/(d-a);   // top, right, bottom, left crossings (only the used ones are finite)
+        switch(cs){
+          case 1:case 14:put(j,ly,bx,i+1,z);break;
+          case 2:case 13:put(bx,i+1,j+1,ry,z);break;
+          case 3:case 12:put(j,ly,j+1,ry,z);break;
+          case 4:case 11:put(tx,i,j+1,ry,z);break;
+          case 6:case 9:put(tx,i,bx,i+1,z);break;
+          case 7:case 8:put(j,ly,tx,i,z);break;
+          case 5:if((a+b+c+d)*.25>=z){put(j,ly,tx,i,z);put(j+1,ry,bx,i+1,z);}else{put(tx,i,j+1,ry,z);put(j,ly,bx,i+1,z);}break;
+          case 10:if((a+b+c+d)*.25>=z){put(tx,i,j+1,ry,z);put(j,ly,bx,i+1,z);}else{put(j,ly,tx,i,z);put(j+1,ry,bx,i+1,z);}break;
+        }}}}
+  upload(N,F);
+}
+/* ---------- labels ---------- */
+const lab=$('lab');
+function label(m){$('nm').textContent=m.name;
+  $('meta').innerHTML='<b>'+fmt(m.peak)+' m</b> · '+Math.abs(m.lat).toFixed(2)+'° '+(m.lat>=0?'N':'S')+', '+Math.abs(m.lon).toFixed(2)+'° W · '+m.km[0]+' × '+m.km[1]+' km';
+  for(const b of $('route').children)b.setAttribute('aria-current',b.dataset.k===m.key);}
+let lastG='';
+function gauge(P,kmW){const r=stage.getBoundingClientRect(),tgt=kmW*0.12,nice=[10,5,2,1].find(v=>v<=tgt)||1,key=P+'|'+Math.round(nice/kmW*r.width);
+  if(key===lastG)return;lastG=key;
+  $('pz').textContent=fmt(P)+' m';$('pm').style.left=(Math.max(0,Math.min(6300,P))/6300*100)+'%';
+  $('sbl').style.width=(nice/kmW*r.width)+'px';$('sbt').textContent=nice+' km';}
+
+/* ---------- the cycle: rise (pulse leads, lines switch on) -> hold at the summit -> fall (pulse leads down while the terrain morphs) ---------- */
+const riseDur=m=>Math.min(9000,3500+(m.peak-m.low)*1.6),HOLD=1600,FALL=10000,GHOST=0.5;
+const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+const fineOf=m=>m.peak-m.low<1100?1:0, stepFor=f=>f>0.001?20:40;
+const geoOf=m=>({kmW:m.km[0],kmH:m.km[1],low:m.low,peak:m.peak});
+let cur=0,phase='load',t0=0,clock=0,paused=false,ghost=0,curP=0,curFine=0,busy=false;
+let from=null,to=null,fromF=null,toF=null,P0=0,blend=null,geo=null,shownF=null;
+function startRise(){const m=LIST[cur];phase='rise';t0=clock;label(m);lab.style.opacity=1;curFine=fineOf(m);geo=geoOf(m);trace(FIELD[m.key],stepFor(curFine));}
+function still(m){label(m);geo=geoOf(m);curP=1e9;trace(FIELD[m.key],stepFor(fineOf(m)));redraw();gauge(m.peak,m.km[0]);}
+function redraw(){draw(curP,1,1,fineOf(LIST[cur]),geo,0);}
+async function goTo(n){
+  n=(n+LIST.length)%LIST.length;if(phase==='load'||busy)return;busy=true;
+  const tm=LIST[n];
+  try{await grid(tm);}catch(e){busy=false;return;}
+  busy=false;
+  if(RM){cur=n;still(tm);return;}
+  fromF=(blend||FIELD[LIST[cur].key]).slice();toF=FIELD[tm.key];
+  from={geo:{...geo},fine:curFine};to={...tm,geo:geoOf(tm),fine:fineOf(tm)};
+  cur=n;P0=curP;phase='fall';t0=clock;ghost=GHOST;
+  if(!blend)blend=new Float32Array(GW*GH);
+  preload(n+1);
+}
+function preload(n){grid(LIST[(n+LIST.length)%LIST.length]).catch(()=>{});}
+let last=0;
+function tick(now){
+  const rdt=Math.min(100,now-last),dt=paused?0:rdt;last=now;clock+=dt;
+  m3+=Math.sign(m3T-m3)*Math.min(Math.abs(m3T-m3),rdt/1400);     // 2D <-> 3D glide
+  $('sb').style.opacity=1-Math.min(1,m3*2);                       // the scale bar only holds on the flat map
+  if(phase==='rise'){const m=LIST[cur],lo=Math.ceil(m.low/40)*40,hi=Math.floor(m.peak/40)*40,el=clock-t0,D=riseDur(m);
+    const n=Math.round((hi-lo)/40),P=lo+Math.min(n,Math.floor(el/D*(n+1)))*40;curP=P;
+    draw(P,1,ghost,curFine,geo,clock/1000);gauge(P,geo.kmW);
+    if(el>=D){phase='hold';t0=clock;ghost=GHOST;}}
+  else if(phase==='hold'){curP=Math.floor(LIST[cur].peak/40)*40;
+    draw(curP,1,ghost,curFine,geo,clock/1000);gauge(curP,geo.kmW);
+    if(clock-t0>=HOLD)goTo(cur+1);}
+  else if(phase==='fall'){
+    const u=Math.min(1,(clock-t0)/FALL),e=ease(u);
+    if(dt>0||!N){for(let i=0;i<blend.length;i++)blend[i]=fromF[i]+(toF[i]-fromF[i])*e;
+      curFine=from.fine+(to.fine-from.fine)*e;trace(blend,stepFor(curFine));}
+    const a=from.geo,b=to.geo,L=(x,y)=>x+(y-x)*e;geo={kmW:L(a.kmW,b.kmW),kmH:L(a.kmH,b.kmH),low:L(a.low,b.low),peak:L(a.peak,b.peak)};
+    const bot=Math.ceil(to.low/40)*40,P=Math.round((P0+(bot-P0)*e)/40)*40;curP=P;
+    draw(P,-1,ghost,curFine,geo,clock/1000);gauge(P,geo.kmW);
+    lab.style.opacity=u<0.3?1-u/0.3:(u>0.7?(u-0.7)/0.3:0);
+    if(u>0.5&&$('nm').textContent!==to.name)label(to);
+    if(u>=1){blend=null;startRise();}}
+  requestAnimationFrame(tick);
+}
+/* ---------- controls ---------- */
+const setPause=()=>{$('pause').textContent=paused?'Play':'Pause';};
+$('pause').onclick=()=>{paused=!paused;setPause();};
+$('prev').onclick=()=>goTo(cur-1);$('next').onclick=()=>goTo(cur+1);
+const setMode=()=>{$('b3').textContent=m3T?'Flat map':'3D';$('b3').setAttribute('aria-label',m3T?'Show the flat map':'Show in 3D');};
+$('b3').onclick=()=>{m3T=m3T?0:1;if(RM){m3=m3T;redraw();}setMode();};
+$('fs').onclick=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen&&stage.requestFullscreen();if(p&&p.catch)p.catch(()=>{});}catch(e){}};
+addEventListener('keydown',e=>{
+  if(e.key==='ArrowRight'){goTo(cur+1);e.preventDefault();}else if(e.key==='ArrowLeft'){goTo(cur-1);e.preventDefault();}
+  else if(e.key===' '&&!(e.target instanceof HTMLButtonElement)){paused=!paused;setPause();e.preventDefault();}});
+// drag to turn the 3D view
+let drag=null;
+cv.addEventListener('pointerdown',e=>{if(m3<0.5)return;drag={x:e.clientX,y:e.clientY,az:dragAz,el:dragEl};cv.setPointerCapture(e.pointerId);});
+cv.addEventListener('pointermove',e=>{if(!drag)return;const w=stage.clientWidth;
+  dragAz=drag.az-(e.clientX-drag.x)/w*140;dragEl=Math.max(-22,Math.min(45,drag.el+(e.clientY-drag.y)/w*90));if(RM)redraw();});
+const endDrag=()=>{drag=null;};cv.addEventListener('pointerup',endDrag);cv.addEventListener('pointercancel',endDrag);
+cv.addEventListener('dblclick',()=>{dragAz=0;dragEl=0;if(RM)redraw();});
+new ResizeObserver(()=>{size();lastG='';if(phase==='still')redraw();}).observe(stage);
+/* ---------- start ---------- */
+if(!gl){$('msg').textContent='This view needs WebGL 2, which this browser does not offer.';}
+else fetch('mountains.json').then(r=>r.json()).then(async J=>{
+  GW=J.w;GH=J.h;LIST=J.list;initGL();setMode();
+  for(const [n,m] of LIST.entries()){const b=document.createElement('button');b.type='button';b.dataset.k=m.key;
+    b.style.setProperty('--c',rgb(m.peak));b.title=m.name+' · '+fmt(m.peak)+' m';b.setAttribute('aria-label',m.name);
+    b.onclick=()=>{if(n!==cur||phase==='fall')goTo(n);};$('route').append(b);}
+  cur=Math.max(0,LIST.findIndex(m=>m.key==='cotopaxi'));
+  await grid(LIST[cur]);size();$('msg').hidden=true;
+  if(RM){phase='still';$('pause').hidden=true;still(LIST[cur]);return;}
+  preload(cur+1);startRise();requestAnimationFrame(t=>{last=t;tick(t);});
+}).catch(e=>{console.error(e);$('msg').hidden=false;$('msg').textContent='Could not load the terrain. Reload the page to try again.';});
+}
+</script>
