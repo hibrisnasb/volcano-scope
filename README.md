@@ -17,7 +17,7 @@ and an animated "rise" + travelling pulse that sweeps from the lowest line to th
 |---|---|
 | `site/` | The finished website, exactly as published: `index.html` (the page), `index.json` (list of all 63 places), one `.webp` (2D map) + one `.json` (3D/animation line data) per place, `overview.webp`. |
 | `visuals/` | Second artifact, the 16:9 "visual experience" reel (https://claude.ai/artifact/VS7EwBfyz8NuHthAGMGuxL): `index.html` (hand-written, WebGL2), `mountains.json`, one `.txt` height grid per volcano (base64 of gzip'd int16 deltas, 640x360). Rebuild the grids with `.venv/bin/python pipeline/12_visuals.py`. |
-| `visuals/scope.html` | Third artifact, "Volcano Scope" (https://claude.ai/artifact/M5s5T12qZL9JivDhrD4sCZ): sound-reactive 3D page with a settings drawer. Uses the same grids as the reel. For the microphone, run it locally: `cd visuals && python3 -m http.server 8000`, then open http://localhost:8000/scope.html. |
+| `visuals/scope/` | Volcano Scope SOURCE: `index.html`, `styles.css`, `js/*.js` (one file per job). `python3 visuals/build_scope.py` joins them into `visuals/scope.html` (the single file used by the artifact and the public site; do not edit it). Dev: `cd visuals && python3 -m http.server 8000`, open http://localhost:8000/scope/. |
 | `pages/` | Public GitHub Pages copy of Volcano Scope only (https://hibrisnasb.github.io/volcano-scope/), its own git repo. Update with `bash pipeline/13_pages.sh "message"`. |
 | `pipeline/` | Python that rebuilds every file in `site/` from elevation data (except `index.html`, which is hand-written). |
 | `cache/tiles/` | 736 downloaded elevation tiles, so a rebuild needs no network. |

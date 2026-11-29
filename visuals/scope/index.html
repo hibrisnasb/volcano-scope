@@ -1,0 +1,361 @@
+<meta charset="utf-8" />
+<title>Volcano Scope</title>
+<meta name="claude:viewport-fit-sides" content="cover" />
+<link
+  rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@300;400;500&display=swap"
+/>
+<link rel="stylesheet" href="styles.css" />
+
+<main>
+  <div class="stage" id="stage">
+    <canvas
+      id="cv"
+      aria-label="3D contour map of an Ecuadorian volcano that rises and falls with sound"
+    ></canvas>
+    <div class="lab" id="lab" hidden>
+      <h1 id="nm"></h1>
+      <p id="meta"></p>
+    </div>
+    <div class="msg" id="msg">Loading terrain…</div>
+    <div class="drop" id="drop" hidden>Drop an audio file to play it</div>
+  </div>
+</main>
+
+<div class="hud top">
+  <button class="hb" id="bSet" type="button" aria-expanded="false" aria-controls="panel">
+    <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 3v10M6 17v4M12 3v3M12 10v11M18 3v9M18 16v5" />
+      <circle cx="6" cy="15" r="2" />
+      <circle cx="12" cy="8" r="2" />
+      <circle cx="18" cy="14" r="2" /></svg
+    >Settings
+  </button>
+  <button class="hb" id="bFs" type="button">Full screen</button>
+</div>
+<div class="hud bot">
+  <button class="hb" id="bPrev" type="button" aria-label="Previous volcano">←</button>
+  <button class="hb" id="bSnd" type="button"></button>
+  <button class="hb" id="bNext" type="button" aria-label="Next volcano">→</button>
+</div>
+
+<aside class="panel" id="panel" hidden aria-label="Settings">
+  <header>
+    <h2>Settings</h2>
+    <button class="x" id="bClose" type="button" aria-label="Close settings">×</button>
+  </header>
+
+  <section>
+    <h3>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2.5 20 9 8.5l4 6.5 2.5-3.5 6 8.5z" /></svg
+      >Mountain
+    </h3>
+    <label class="f"
+      ><span>Volcano</span
+      ><select id="sMount"></select
+    ></label>
+    <label class="f"
+      ><span>Move on automatically</span>
+      <select id="sAdv">
+        <option value="0">Off</option>
+        <option value="20">Every 20 s</option>
+        <option value="45">Every 45 s</option>
+        <option value="90">Every 90 s</option>
+      </select></label
+    >
+    <label class="f"
+      ><span>Morph length <b id="vMorph"></b></span><input type="range" id="sMorph" min="3" max="20" step="1"
+    /></label>
+  </section>
+
+  <section>
+    <h3>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" />
+        <path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11" /></svg
+      >Sound
+    </h3>
+    <div class="seg" id="sSrc" role="group" aria-label="Sound source">
+      <button type="button" data-v="none">None</button
+      ><button type="button" data-v="demo">Demo rhythm</button>
+      <button type="button" data-v="file">Audio file</button
+      ><button type="button" data-v="mic">Microphone</button>
+    </div>
+    <div class="meter" aria-hidden="true"><i id="mLvl"></i></div>
+    <p class="stat" id="sStat">No sound: the pulse sweeps on its own.</p>
+    <canvas
+      id="spv"
+      class="spv"
+      width="600"
+      height="120"
+      aria-label="Live spectrum with the beat bands marked"
+    ></canvas>
+    <div class="hits" aria-hidden="true">
+      <span id="h-kick">Kick</span><span id="h-bass">Bass</span><span id="h-snare">Snare</span
+      ><span id="h-hats">Hats</span><span id="h-custom">Custom</span
+      ><span id="h-build" class="build">Build</span><span id="h-drop">Drop</span>
+    </div>
+    <div class="f">
+      <span>Reactions: what each sound does</span>
+      <div class="rx">
+        <label class="rx-row"
+          ><span>Loudness <small>overall</small></span
+          ><select id="fx-loud">
+            <option value="level">Draws up to the level</option>
+            <option value="frag">Fragments up to the level</option>
+            <option value="breathe">Brightness follows the sound</option>
+            <option value="all">Always all</option>
+            <option value="off">Off (hits only)</option>
+          </select></label
+        >
+        <label class="rx-row"
+          ><span>Kick <small>40–100 Hz</small></span
+          ><select id="fx-kick">
+            <option value="off">Off</option>
+            <option value="wave">Shockwave (down the slopes)</option>
+            <option value="ring">Ring</option>
+            <option value="flash">Flash</option>
+            <option value="areas">Flash areas</option>
+            <option value="push">Camera push</option>
+            <option value="sparkle">Sparkle</option>
+          </select></label
+        >
+        <label class="rx-row"
+          ><span>Bass <small>100–250 Hz</small></span
+          ><select id="fx-bass">
+            <option value="off">Off</option>
+            <option value="wave">Shockwave (down the slopes)</option>
+            <option value="ring">Ring</option>
+            <option value="flash">Flash</option>
+            <option value="areas">Flash areas</option>
+            <option value="push">Camera push</option>
+            <option value="sparkle">Sparkle</option>
+          </select></label
+        >
+        <label class="rx-row"
+          ><span>Snare &amp; claps <small>1.5–4 kHz</small></span
+          ><select id="fx-snare">
+            <option value="off">Off</option>
+            <option value="wave">Shockwave (down the slopes)</option>
+            <option value="ring">Ring</option>
+            <option value="flash">Flash</option>
+            <option value="areas">Flash areas</option>
+            <option value="push">Camera push</option>
+            <option value="sparkle">Sparkle</option>
+          </select></label
+        >
+        <label class="rx-row"
+          ><span>Hi-hats <small>8–16 kHz</small></span
+          ><select id="fx-hats">
+            <option value="off">Off</option>
+            <option value="wave">Shockwave (down the slopes)</option>
+            <option value="ring">Ring</option>
+            <option value="flash">Flash</option>
+            <option value="areas">Flash areas</option>
+            <option value="push">Camera push</option>
+            <option value="sparkle">Sparkle</option>
+          </select></label
+        >
+        <label class="rx-row"
+          ><span>Custom <small id="cRange"></small></span
+          ><select id="fx-custom">
+            <option value="off">Off</option>
+            <option value="wave">Shockwave (down the slopes)</option>
+            <option value="ring">Ring</option>
+            <option value="flash">Flash</option>
+            <option value="areas">Flash areas</option>
+            <option value="push">Camera push</option>
+            <option value="sparkle">Sparkle</option>
+          </select></label
+        >
+        <div class="crange">
+          <input
+            type="range"
+            id="sClo"
+            min="0"
+            max="1"
+            step="0.005"
+            aria-label="Custom band low frequency"
+          /><input
+            type="range"
+            id="sChi"
+            min="0"
+            max="1"
+            step="0.005"
+            aria-label="Custom band high frequency"
+          />
+        </div>
+        <label class="rx-row"
+          ><span>Drop <small>after a breakdown</small></span
+          ><select id="fx-drop">
+            <option value="off">Off</option>
+            <option value="next">Next volcano</option>
+            <option value="flash">Flash</option>
+            <option value="wave">Shockwave</option>
+          </select></label
+        >
+        <label class="rx-row"
+          ><span>Spectrum <small>bass low, highs high</small></span
+          ><select id="fx-spec">
+            <option value="on">Lights the levels</option>
+            <option value="off">Off</option>
+          </select></label
+        >
+      </div>
+    </div>
+    <div class="f" id="rowAbove">
+      <span>Lines above the sound level</span>
+      <div class="seg" id="sAbove" role="group" aria-label="Lines above the sound level">
+        <button type="button" data-v="hide">Hidden</button><button type="button" data-v="ghost">Faint</button>
+      </div>
+    </div>
+    <h4 class="sub">Strengths</h4>
+    <label class="f"
+      ><span>Base brightness <b id="vBase"></b></span
+      ><input type="range" id="sBase" min="0.1" max="1" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Shockwave <b id="vWave"></b></span><input type="range" id="sWave" min="0" max="1" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Flash <b id="vFlash"></b></span><input type="range" id="sFlash" min="0" max="1" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Camera push <b id="vKick"></b></span><input type="range" id="sKick" min="0" max="1" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Spectrum <b id="vSpec"></b></span><input type="range" id="sSpec" min="0" max="1" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Terrain height follows loudness <b id="vRise"></b></span
+      ><input type="range" id="sRise" min="0" max="1" step="0.05"
+    /></label>
+    <h4 class="sub">Detection</h4>
+    <label class="chk"><input type="checkbox" id="sAuto" /> Auto level (adapts to quiet microphones)</label>
+    <label class="f"
+      ><span>Sensitivity <b id="vSens"></b></span
+      ><input type="range" id="sSens" min="0.25" max="4" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Smoothing <b id="vSmooth"></b></span
+      ><input type="range" id="sSmooth" min="0" max="1" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Beat threshold <b id="vBthr"></b></span
+      ><input type="range" id="sBthr" min="1.1" max="2.2" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Minimum gap between beats <b id="vBgap"></b></span
+      ><input type="range" id="sBgap" min="100" max="700" step="10"
+    /></label>
+    <p class="note">
+      Base brightness keeps the loudness layer below full, so flashes, sparkles and shockwaves always stand
+      out on top. A drop is the kick slamming back after a breakdown. The labels above blink when a band
+      fires; lower the threshold to catch more beats.
+    </p>
+  </section>
+
+  <section>
+    <h3>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" />
+        <circle cx="12" cy="12" r="3" /></svg
+      >Look
+    </h3>
+    <div class="f">
+      <span>Draw as</span>
+      <div class="seg" id="sDraw" role="group" aria-label="Draw as">
+        <button type="button" data-v="lines">Lines</button
+        ><button type="button" data-v="solid">Solid mountain</button>
+      </div>
+    </div>
+    <div class="seg" id="sLook" role="group" aria-label="Look">
+      <button type="button" data-v="height">Height colours</button
+      ><button type="button" data-v="thermal">Thermal white-hot</button
+      ><button type="button" data-v="inferno">Inferno</button
+      ><button type="button" data-v="red">Red light</button>
+    </div>
+    <label class="f"
+      ><span>Edge fade <b id="vEdge"></b></span><input type="range" id="sEdge" min="0" max="0.45" step="0.01"
+    /></label>
+    <label class="f"
+      ><span>Distance haze (3D) <b id="vHaze"></b></span
+      ><input type="range" id="sHaze" min="0" max="1" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Glow <b id="vGlow"></b></span><input type="range" id="sGlow" min="0" max="1.5" step="0.05"
+    /></label>
+    <label class="f"
+      ><span>Grain <b id="vGrain"></b></span><input type="range" id="sGrain" min="0" max="0.2" step="0.01"
+    /></label>
+    <label class="f"
+      ><span>Ghost lines <b id="vGhost"></b></span
+      ><input type="range" id="sGhost" min="0" max="1" step="0.05"
+    /></label>
+    <label class="chk"
+      ><input type="checkbox" id="sShowLines" /> Show contour lines
+      <small style="opacity: 0.7">(off + Solid = lit surface only)</small></label
+    >
+    <label class="chk"><input type="checkbox" id="sShowPulse" /> Show pulse line</label>
+    <label class="chk"><input type="checkbox" id="sLabels" /> Show volcano name</label>
+  </section>
+
+  <section>
+    <h3>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3 20 7.5v9L12 21l-8-4.5v-9z" />
+        <path d="M4 7.5 12 12l8-4.5M12 12v9" /></svg
+      >View
+    </h3>
+    <div class="seg" id="sView" role="group" aria-label="View">
+      <button type="button" data-v="3d">3D</button><button type="button" data-v="flat">Flat map</button>
+    </div>
+    <label class="f"
+      ><span>Height exaggeration <b id="vEx"></b></span
+      ><input type="range" id="sEx" min="1" max="4" step="0.1"
+    /></label>
+    <label class="f"
+      ><span>Zoom <b id="vZoom"></b></span
+      ><input type="range" id="sZoom" min="0.6" max="3" step="0.05" value="1"
+    /></label>
+    <label class="chk"><input type="checkbox" id="sSway" /> Camera sway</label>
+    <p class="note">
+      Drag the picture to turn it, scroll or pinch to zoom, double-click to reset. Keys: ← → volcano, space
+      pause/freeze the picture, S settings, F full screen. The sound button on screen turns on the microphone
+      (and opens these settings) or stops the sound.
+    </p>
+  </section>
+
+  <section>
+    <h3>
+      <svg class="ic" viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" />
+        <path d="M12 11v6M12 7.5v.5" /></svg
+      >About
+    </h3>
+    <p class="note">
+      Real elevation (Mapzen/AWS Terrain Tiles), one line every 40 m (20 m on Ilaló), every 200 m drawn
+      heavier. Each frame is centred on its summit, the highest point in view.
+    </p>
+    <p class="note">Sound is analysed live in your browser. Nothing is recorded, stored or sent anywhere.</p>
+  </section>
+</aside>
+<input type="file" id="file" accept="audio/*" hidden />
+<audio id="au" loop hidden></audio>
+
+<!-- dev only: data files are one folder up (build_scope.py removes this) -->
+<script data-dev>
+  window.SCOPE_DATA = '../';
+</script>
+<script src="js/core.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/shaders.js"></script>
+<script src="js/gl.js"></script>
+<script src="js/render.js"></script>
+<script src="js/terrain.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/beats.js"></script>
+<script src="js/loop.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/main.js"></script>

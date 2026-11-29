@@ -66,6 +66,12 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
 - Artifacts refuse binary files, so grids ship as base64 `.txt`.
 
 ## Third artifact: Volcano Scope (`visuals/scope.html`, https://claude.ai/artifact/M5s5T12qZL9JivDhrD4sCZ)
+- SOURCE LAYOUT (user asked for readable, unbuilt source): edit `visuals/scope/` only:
+  `index.html` (markup + ordered <script src> list), `styles.css`, `js/core|settings|shaders|gl|render|terrain|audio|
+  beats|loop|ui|main.js` (classic scripts sharing one scope, loaded in that order; formatted with Prettier, width 110,
+  single quotes). `visuals/scope.html` is BUILT by `python3 visuals/build_scope.py` (inlines the CSS, joins the scripts
+  inside one { } block, removes the dev data-path line); it is gitignored on `source` and is what the artifact and
+  GitHub Pages use. Dev: serve visuals/ and open /scope/ (data is read from ../ via window.SCOPE_DATA).
 - Mountain-only page; everything else is in a Settings drawer (S key) and a HUD that fades after 2.5 s idle. Labels off by default.
 - Switching volcano (picker, arrows, auto-advance 20/45/90 s) always uses the reel's morph (length 3-20 s, default 10).
 - Sound sources: None / Demo rhythm (synthesised in Web Audio, 112 bpm, 4-bar pad swell) / Audio file (pick or drop) /

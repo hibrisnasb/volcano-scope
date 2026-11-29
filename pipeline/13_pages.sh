@@ -4,6 +4,7 @@
 # Usage: bash pipeline/13_pages.sh "commit message"
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python3 visuals/build_scope.py              # join visuals/scope/ (the source) into visuals/scope.html
 mkdir -p pages
 cp visuals/scope.html pages/index.html
 cp visuals/mountains.json visuals/*.txt pages/
