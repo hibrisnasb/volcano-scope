@@ -163,7 +163,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
     <label class="f"><span>Height exaggeration <b id="vEx"></b></span><input type="range" id="sEx" min="1" max="4" step="0.1"></label>
     <label class="f"><span>Zoom <b id="vZoom"></b></span><input type="range" id="sZoom" min="0.6" max="3" step="0.05" value="1"></label>
     <label class="chk"><input type="checkbox" id="sSway"> Camera sway</label>
-    <p class="note">Drag the picture to turn it, scroll or pinch to zoom, double-click to reset. Keys: ← → volcano, space pause/freeze the picture, S settings, F full screen. The sound button on screen starts or stops the last sound source.</p>
+    <p class="note">Drag the picture to turn it, scroll or pinch to zoom, double-click to reset. Keys: ← → volcano, space pause/freeze the picture, S settings, F full screen. The sound button on screen turns on the microphone (and opens these settings) or stops the sound.</p>
   </section>
 
   <section><h3><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>About</h3>
@@ -670,11 +670,13 @@ const setPause=()=>{stat(paused?'Paused (press space to continue).':(src==='none
 const SPK='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg>',
       MUTE='<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M16 9.5l5 5M21 9.5l-5 5"/></svg>';
 function sndBtn(){const on=src!=='none',b=$('bSnd');b.innerHTML=(on?SPK:MUTE)+(on?'Sound on':'Sound off');
-  b.setAttribute('aria-label',on?'Stop the sound':'Start the sound ('+({demo:'demo rhythm',file:'audio file',mic:'microphone'}[S.lastSrc]||'demo rhythm')+')');}
+  b.setAttribute('aria-label',on?'Stop the sound':'Turn on the microphone and open the sound settings');}
 function resumeFile(){stopSound();const A=ctx(),au=$('au');srcNode=au._node;srcNode.connect(AN);AN.connect(A.destination);
   au.play().then(()=>{src='file';segSet('sSrc','file');stat('Playing the audio file again (loops).');}).catch(()=>stat('Could not play that file.'));}
+// "Sound off" asks for the microphone straight away and opens Settings at the Sound section (status, meter, reactions)
 $('bSnd').onclick=()=>{if(src!=='none'){setSource('none');return;}
-  const v=S.lastSrc||'demo';if(v==='file'&&$('au').src&&$('au')._node)resumeFile();else setSource(v);};
+  openPanel(true);const sec=$('sSrc').closest('section');panel.scrollTop=sec.offsetTop-8;
+  setSource('mic');};
 const fs=()=>{try{const p=document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen();if(p&&p.catch)p.catch(()=>{});}catch(e){}};
 $('bFs').onclick=fs;
 addEventListener('keydown',e=>{const tag=(e.target.tagName||'').toLowerCase();if(tag==='input'||tag==='select')return;
