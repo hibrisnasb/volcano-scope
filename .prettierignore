@@ -8,3 +8,4 @@ pipeline/
 experiments/
 *.md
 package-lock.json
+.venv/

@@ -4,7 +4,17 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   {
-    ignores: ['dist/', 'node_modules/', 'site/', 'pages/', 'visuals/', 'experiments/', 'pipeline/', 'cache/'],
+    ignores: [
+      'dist/',
+      'node_modules/',
+      '.venv/',
+      'site/',
+      'pages/',
+      'visuals/',
+      'experiments/',
+      'pipeline/',
+      'cache/',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
