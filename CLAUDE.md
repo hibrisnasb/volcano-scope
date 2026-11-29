@@ -138,6 +138,11 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   named so they can't collide (U, G, Q).
 - Kept vanilla JS + WebGL2 (user offered React; not needed, the work is in the renderer).
 
+- First-run fix (user saw a black screen with the mic in a quiet room): "Auto level" (default on) tracks the loudest recent
+  level (falls 0.6 dB/s, floor -45 dB) and maps the 36 dB below it to 0..1, so quiet mics still fill the mountain; and
+  "Lines above the sound level" defaults to Faint, drawn at ghost x 0.35 while sound is on, so the shape never vanishes.
+  Settings version flag S.v=3 migrates older saves once.
+
 ## Public site: GitHub Pages (for microphone testing)
 - https://hibrisnasb.github.io/volcano-scope/ (repo hibrisnasb/volcano-scope, PUBLIC). Holds ONLY Volcano Scope:
   `pages/` = visuals/scope.html as index.html + mountains.json + the 19 .txt grids + README + .nojekyll.
