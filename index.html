@@ -1530,8 +1530,10 @@ var ground_vert_default = "#version 300 es\n// Ground: a copy of the terrain dra
 var lines_frag_default = "#version 300 es\nprecision mediump float;\nin vec3 vCol;\nin float vA, vEdge, vHalf;\nout vec4 o;\nvoid main() {\n  float aa = clamp(vHalf + 0.5 - abs(vEdge), 0., 1.); // 1 px anti-aliased edge\n  o = vec4(vCol * vA * aa, 1.);\n}\n";
 // src/render/shaders/lines.vert.glsl?raw
 var lines_vert_default = "#version 300 es\n// Lines: one instanced quad per contour segment, widened in screen space.\nin vec2 corner; // quad corner: x 0..1 along the segment, y -1..1 across it\nin vec4 seg;    // segment ends (grid cells)\nin float z;     // level (m)\nuniform vec2 res;\nuniform float lw; // line width (px)\nout vec3 vCol;\nout float vA, vEdge, vHalf;\n#include <common>\n#include <shade>\nvoid main() {\n  vec4 c0 = VP * vec4(world(seg.xy, z), 1.), c1 = VP * vec4(world(seg.zw, z), 1.);\n  vec2 h = res * 0.5, s0 = c0.xy / c0.w * h, s1 = c1.xy / c1.w * h, d = s1 - s0;\n  float L = length(d);\n  d = L > 1e-4 ? d / L : vec2(1., 0.);\n  vec2 n = vec2(-d.y, d.x);\n  bool major = abs(mod(z + 0.5, 200.) - 0.5) < 1.; // every 200 m line is drawn thicker\n  float w = (major ? 1.6 : 0.9) * lw;\n  vHalf = w * 0.5;\n  float e = corner.y * (vHalf + 1.);\n  vEdge = e;\n  vec4 c = mix(c0, c1, corner.x);\n  c.xy += (d * (corner.x * 2. - 1.) * vHalf + n * e) / h * c.w;\n  gl_Position = c;\n  float wm;\n  vA = shade(z, (seg.xy + seg.zw) * 0.5, vCol, wm) * haze(c.w);\n}\n";
+// src/render/shaders/mycelium.frag.glsl?raw
+var mycelium_frag_default = "#version 300 es\nprecision mediump float;\n// Mycelium strands shaded as round tubes: a bright core fading to the edges, a soft highlight along the core,\n// scaled by how much the strand faces the light (vLit). Anti-aliased 1 px edge; output is added (premultiplied).\nin vec3 vCol;\nin float vA, vEdge, vHalf, vLit;\nout vec4 o;\nvoid main() {\n  float aa = clamp(vHalf + 0.5 - abs(vEdge), 0., 1.);\n  float r = clamp(abs(vEdge) / max(vHalf, 0.75), 0., 1.); // 0 at the core, 1 at the rim\n  float core = sqrt(max(0., 1. - r * r));\n  vec3 c = vCol * (0.3 + 0.7 * core) * vLit + vec3(1.) * pow(core, 6.) * 0.22 * vLit;\n  o = vec4(c * vA * aa, 1.);\n}\n";
 // src/render/shaders/mycelium.vert.glsl?raw
-var mycelium_vert_default = "#version 300 es\n// Mycelium: one instanced quad per hypha segment, lying on the terrain surface, widened in screen space.\n// Strands appear as the growth front (`reach`) passes their birth time and EXTEND from their base (tip growth).\n// Main cords are thick, tips fine; a nutrient pulse travels outward and swells the strands it passes;\n// growing tips glint on hi-hats. Drawn additively, so dense areas glow white like a culture in a dish.\nin vec2 corner; // quad corner: x 0..1 along the segment, y -1..1 across it\nin vec4 seg;    // segment ends (grid cells)\nin vec4 info;   // birth 0..1, thick 0..1, branch generation, random 0..1\nuniform vec2 res;\nuniform float lw;                 // base line width (px)\nuniform highp sampler2D HT;       // terrain heights (m), one texel per grid cell\nuniform float reach;              // growth front, in birth units\nuniform float mpulse, mfront;     // nutrient pulse strength, and where it is (birth units)\nuniform float mtips, mseed;       // tip glint strength and pattern\nuniform float mmix, mtint;        // layer opacity; how much the look's colour tints the strands\nout vec3 vCol;\nout float vA, vEdge, vHalf;\n#include <common>\n#include <shade>\n\n// bilinear height at a grid position (the texture is not filterable, so blend four texels)\nfloat hAt(vec2 g) {\n  vec2 size = vec2(textureSize(HT, 0));\n  g = clamp(g, vec2(0.), size - 1.001);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  float a = texelFetch(HT, i, 0).r, b = texelFetch(HT, i + ivec2(1, 0), 0).r;\n  float c = texelFetch(HT, i + ivec2(0, 1), 0).r, d = texelFetch(HT, i + ivec2(1, 1), 0).r;\n  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nvoid main() {\n  float birth = info.x, thick = info.y, rnd = info.w;\n  // tip growth: a segment grows out from its base over a short span of reach\n  float grow = clamp((reach - birth) / 0.012, 0., 1.);\n  if (grow <= 0. || mmix <= 0.001) {\n    gl_Position = vec4(2., 2., 2., 1.); // not grown yet: off screen\n    vCol = vec3(0.);\n    vA = 0.;\n    vEdge = 0.;\n    vHalf = 1.;\n    return;\n  }\n  vec2 g0 = seg.xy, g1 = mix(seg.xy, seg.zw, grow);\n  float lift = 12.; // metres above the surface, so the strands lie on it rather than in it\n  vec4 c0 = VP * vec4(world(g0, hAt(g0) + lift), 1.), c1 = VP * vec4(world(g1, hAt(g1) + lift), 1.);\n  vec2 h = res * 0.5, s0 = c0.xy / c0.w * h, s1 = c1.xy / c1.w * h, d = s1 - s0;\n  float L = length(d);\n  d = L > 1e-4 ? d / L : vec2(1., 0.);\n  vec2 n = vec2(-d.y, d.x);\n\n  // nutrient pulse travelling outward: swells and brightens the strands it passes; main cords swell with each hit\n  float pb = mpulse * exp(-pow((birth - mfront) / 0.07, 2.));\n  float swell = 1. + 1.4 * pb + 0.6 * mpulse * thick;\n  float w = lw * (0.35 + 2.6 * thick) * swell; // pipe model: cords thick, hyphal tips fine\n  vHalf = w * 0.5;\n  float e = corner.y * (vHalf + 1.);\n  vEdge = e;\n  vec4 c = mix(c0, c1, corner.x);\n  c.xy += (d * (corner.x * 2. - 1.) * vHalf + n * e) / h * c.w;\n  gl_Position = c;\n\n  // freshly grown tips are brighter (the active growing edge), and glint on hi-hats\n  float nearFront = 1. - smoothstep(0., 0.08, reach - birth);\n  float glint = mtips * step(0.88, fract(rnd * 37.1 + mseed)) * nearFront;\n  float bright = (0.28 + 0.72 * sqrt(thick)) * (0.75 + 0.5 * nearFront) + 0.9 * pb + glint;\n  float hh = hAt(g1);\n  vCol = mix(vec3(0.97, 0.94, 0.88), baseCol(hh), mtint); // cream-white hyphae, tinted by the look\n  vA = bright * 0.85 * mmix * edgeF(g1) * haze(c.w);\n}\n";
+var mycelium_vert_default = "#version 300 es\n// Mycelium: one instanced quad per hypha segment, widened in screen space and shaded as a lit tube.\n// Strands appear as the growth front (`reach`) passes their birth time and EXTEND from their base (tip growth).\n// Alive, not static: the whole network breathes and sways slowly; bright beads of nutrient stream outward along it\n// (faster when the music is louder); fine aerial hyphae lift off the ground into a soft layer while main cords hug it.\n// Kicks/bass swell the strands with a travelling pulse; growing tips glint on hi-hats. Coloured by the look.\nin vec2 corner; // quad corner: x 0..1 along the segment, y -1..1 across it\nin vec4 seg;    // segment ends (grid cells)\nin vec4 info;   // birth 0..1, thick 0..1, branch generation, random 0..1\nuniform vec2 res;\nuniform float lw;                 // base line width (px)\nuniform highp sampler2D HT;       // terrain heights (m), one texel per grid cell\nuniform float reach;              // growth front, in birth units\nuniform float mpulse, mfront;     // nutrient pulse strength, and where it is (birth units)\nuniform float mtips, mseed;       // tip glint strength and pattern\nuniform float mmix, mtint;        // layer opacity; how much the look's colour tints the strands\nuniform float mtime, mflow;       // seconds; flow speed (louder = faster streaming)\nout vec3 vCol;\nout float vA, vEdge, vHalf, vLit;\n#include <common>\n#include <shade>\n\n// bilinear height at a grid position (the texture is not filterable, so blend four texels)\nfloat hAt(vec2 g) {\n  vec2 size = vec2(textureSize(HT, 0));\n  g = clamp(g, vec2(0.), size - 1.001);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  float a = texelFetch(HT, i, 0).r, b = texelFetch(HT, i + ivec2(1, 0), 0).r;\n  float c = texelFetch(HT, i + ivec2(0, 1), 0).r, d = texelFetch(HT, i + ivec2(1, 1), 0).r;\n  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\n// a slow, smooth field over the ground: same value for the same place, so joined segments move together\nvec3 drift(vec2 g, float t) {\n  return vec3(\n    sin(g.y * 0.071 + t * 0.53) + 0.6 * sin(g.x * 0.043 - t * 0.31),\n    cos(g.x * 0.067 + t * 0.47) + 0.6 * cos(g.y * 0.052 + t * 0.29),\n    0.5 + 0.5 * sin(g.x * 0.09 + g.y * 0.07 + t * 0.4) // 0..1, for the aerial lift\n  );\n}\n\n// where a strand point sits in the world: swaying gently, fine hyphae lifted off the ground\nvec3 place(vec2 g, float thick) {\n  vec3 dr = drift(g, mtime);\n  float fine = 1. - thick;\n  vec2 gs2 = g + dr.xy * (0.25 + 0.55 * fine); // fine hyphae sway more than cords\n  float lift = 10. + fine * (35. + 110. * dr.z) + 18. * sin(mtime * 0.8 + g.x * 0.05); // aerial layer + breathing\n  return world(gs2, hAt(gs2) + lift);\n}\n\nvoid main() {\n  float birth = info.x, thick = info.y, rnd = info.w;\n  // tip growth: a segment grows out from its base over a short span of reach\n  float grow = clamp((reach - birth) / 0.012, 0., 1.);\n  if (grow <= 0. || mmix <= 0.001) {\n    gl_Position = vec4(2., 2., 2., 1.); // not grown yet: off screen\n    vCol = vec3(0.);\n    vA = 0.;\n    vEdge = 0.;\n    vHalf = 1.;\n    vLit = 0.;\n    return;\n  }\n  vec2 g0 = seg.xy, g1 = mix(seg.xy, seg.zw, grow);\n  vec3 w0 = place(g0, thick), w1 = place(g1, thick);\n  vec4 c0 = VP * vec4(w0, 1.), c1 = VP * vec4(w1, 1.);\n  vec2 h = res * 0.5, s0 = c0.xy / c0.w * h, s1 = c1.xy / c1.w * h, d = s1 - s0;\n  float L = length(d);\n  d = L > 1e-4 ? d / L : vec2(1., 0.);\n  vec2 n = vec2(-d.y, d.x);\n\n  // nutrient pulse (kicks, bass) travelling outward: swells and brightens what it passes; cords swell with each hit\n  float pb = mpulse * exp(-pow((birth - mfront) / 0.06, 2.));\n  float swell = 1. + 2.0 * pb + 0.8 * mpulse * thick;\n  // breathing: strands thicken and thin slowly, out of step with each other\n  float breathe = 1. + 0.18 * sin(mtime * 1.3 + rnd * 6.283);\n  float w = lw * (0.4 + 2.8 * thick) * swell * breathe; // pipe model: cords thick, hyphal tips fine\n  vHalf = w * 0.5;\n  float e = corner.y * (vHalf + 1.);\n  vEdge = e;\n  vec4 c = mix(c0, c1, corner.x);\n  c.xy += (d * (corner.x * 2. - 1.) * vHalf + n * e) / h * c.w;\n  gl_Position = c;\n\n  // tube lighting (hair-style): a strand is brightest when it lies across the key light\n  vec3 t = normalize(w1 - w0 + vec3(1e-6));\n  vec3 key = normalize(vec3(-0.55, 0.7, 0.45));\n  float across = sqrt(max(0., 1. - pow(dot(t, key), 2.)));\n  vLit = 0.45 + 0.75 * across;\n\n  // streaming: bright beads flowing outward along the network, always moving, faster when the music is louder\n  float bead = pow(0.5 + 0.5 * sin(birth * 140. - mtime * (1.5 + 7. * mflow) + rnd * 0.8), 10.);\n  // freshly grown tips are brighter (the active growing edge), and glint on hi-hats\n  float nearFront = 1. - smoothstep(0., 0.08, reach - birth);\n  float glint = mtips * step(0.86, fract(rnd * 37.1 + mseed)) * nearFront;\n  float bright = (0.32 + 0.68 * sqrt(thick)) * (0.8 + 0.5 * nearFront) + 0.55 * bead * (0.3 + 0.7 * mflow) +\n    1.1 * pb + glint;\n  float hh = hAt(g1);\n  // coloured by the look (height colours, inferno, red...), lightened a little; growing tips stay near white\n  vec3 lookCol = mix(baseCol(hh), vec3(1.), 0.2);\n  vCol = mix(mix(vec3(0.97, 0.94, 0.88), lookCol, mtint), vec3(1.), 0.5 * nearFront + 0.4 * glint);\n  vA = bright * 0.8 * mmix * edgeF(g1) * haze(c.w);\n}\n";
 // src/render/shaders/post.frag.glsl?raw
 var post_frag_default = "#version 300 es\n// Finishing pass: glow from the scene's mip levels, soft focus, lifted blacks, grain, vignette.\nprecision highp float;\nin vec2 uv;\nout vec4 o;\nuniform sampler2D S;\nuniform vec2 res;\nuniform float time, glow, grain, soft, lift, vig;\nuniform vec3 bgA, bgB, halo;\n// resScale: output width / 2560. Shifts the blur mip levels and grain size so a 4K export looks like the live view\n// (1 in the live view, where the canvas is at most 2560 px wide).\nuniform float resScale;\nfloat hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nvoid main() {\n  float lb = log2(max(resScale, 1e-3));\n  vec3 c = texture(S, uv).rgb, b1 = textureLod(S, uv, 2. + lb).rgb, b2 = textureLod(S, uv, 3.5 + lb).rgb,\n       b3 = textureLod(S, uv, 5. + lb).rgb;\n  c = mix(c, b1 * 1.6, soft * 0.5);\n  float L0 = max(c.r, max(c.g, c.b));\n  c += (b1 * 0.6 + b2 * 0.9 + b3 * 0.8) * glow;\n  // coloured glow around the mountain's shape, not on it\n  c += halo * dot(b3 * 1.2 + textureLod(S, uv, 6.5 + lb).rgb * 1.6, vec3(0.333)) * (1. - clamp(L0 * 2., 0., 1.));\n  c = c * (1. - lift) + lift;\n  c += mix(bgA, bgB, clamp(uv.x * 0.8 + 0.2 * (1. - uv.y), 0., 1.)) * (1. - clamp(max(c.r, max(c.g, c.b)) * 2.5, 0., 1.));\n  c += (hash(floor(uv * res / max(resScale, 1.)) + fract(time) * vec2(37.1, 91.7)) - 0.5) * grain;\n  float d = length((uv - 0.5) * vec2(1., 0.62));\n  c *= 1. - vig * smoothstep(0.3, 0.75, d);\n  vec3 kn = max(c - 0.75, 0.);\n  c = min(c, 0.75) + kn / (1. + kn * 4.); // soft highlight roll-off instead of clipping\n  o = vec4(c, 1.);\n}\n";
 // src/render/shaders/post.vert.glsl?raw
@@ -1565,7 +1567,7 @@ var SHADERS = {
 	},
 	mycelium: {
 		vert: assemble(mycelium_vert_default),
-		frag: assemble(lines_frag_default)
+		frag: assemble(mycelium_frag_default)
 	}
 };
 // src/render/renderer.ts
@@ -1630,14 +1632,16 @@ var MYCELIUM_UNIFORMS = [
 	"mtips",
 	"mseed",
 	"mmix",
-	"mtint"
+	"mtint",
+	"mtime",
+	"mflow"
 ];
-/** how much each look tints the cream-white hyphae (height colours stay nearly white, like the references) */
+/** how much each look colours the cream-white hyphae (the growing tips stay near white) */
 var MYCELIUM_TINT = [
-	.12,
-	.5,
+	.7,
 	.55,
-	.6
+	.8,
+	.85
 ];
 var POST_UNIFORMS = [
 	"S",
@@ -1982,7 +1986,9 @@ var Renderer = class {
 			gl.uniform1f(this.M.mtips, m.tips);
 			gl.uniform1f(this.M.mseed, m.seed);
 			gl.uniform1f(this.M.mmix, m.mix);
-			gl.uniform1f(this.M.mtint, MYCELIUM_TINT[LOOK_INDEX[o.look]] ?? .3);
+			gl.uniform1f(this.M.mtint, MYCELIUM_TINT[LOOK_INDEX[o.look]] ?? .7);
+			gl.uniform1f(this.M.mtime, f.timeSec);
+			gl.uniform1f(this.M.mflow, m.flow);
 			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mycInstances);
 		}
 		gl.disable(gl.DEPTH_TEST);
@@ -2278,6 +2284,7 @@ var Scene = class {
 	mycFront = 0;
 	mycTips = 0;
 	mycSeed = 0;
+	mycFlow = .25;
 	viewMix;
 	solidMix;
 	post;
@@ -2439,7 +2446,8 @@ var Scene = class {
 	}
 	/**
 	* Mycelium growth, driven by the sound ("both": reach AND weight):
-	*  - loudness sets how far the growth front wants to be; it grows at a living pace and withers back slowly
+	*  - loudness sets how far the growth front wants to be (and how fast nutrients stream along the strands);
+	*    it grows briskly and withers back slowly
 	*  - kicks and bass send a nutrient pulse outward from the origins that swells the strands it passes
 	*  - hi-hats make the growing tips glint; a drop is a burst of growth
 	*  - no sound: it grows over 25 s, then breathes gently
@@ -2466,7 +2474,7 @@ var Scene = class {
 				const t = (this.clock - this.arrivedAt) / 25e3;
 				target = t < 1 ? t : .88 + .12 * Math.sin(this.clock / 4e3);
 			}
-			const rate = target > this.mycReach ? dt / 2500 : dt / 6e3;
+			const rate = target > this.mycReach ? dt / 1200 : dt / 3500;
 			this.mycReach += Math.sign(target - this.mycReach) * Math.min(Math.abs(target - this.mycReach), rate);
 		}
 		if (drop) {
@@ -2488,6 +2496,8 @@ var Scene = class {
 		this.mycPulse *= decay(.955);
 		this.mycTips *= decay(.8);
 		this.mycFront += dt / 1500 * Math.max(this.mycReach, .2);
+		const flowTarget = sound ? .15 + .85 * Math.max(0, audio.level) : .25;
+		this.mycFlow += (flowTarget - this.mycFlow) * Math.min(1, dt / 400);
 	}
 	step(rdt, paused, audio) {
 		const S = this.settings;
@@ -2648,6 +2658,7 @@ var Scene = class {
 					reach: this.mycReach,
 					pulse: Math.min(1.5, this.mycPulse),
 					front: this.mycFront,
+					flow: this.mycFlow,
 					tips: this.mycTips,
 					seed: this.mycSeed
 				},
