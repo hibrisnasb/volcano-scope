@@ -60,6 +60,8 @@ export interface MyceliumFrame {
   /** nutrient pulse strength (kicks and bass) and its position along the network (birth units) */
   pulse: number;
   front: number;
+  /** streaming speed along the strands, 0..1 (follows the loudness; gentle in silence) */
+  flow: number;
   /** tip glint strength (hi-hats) and its pattern */
   tips: number;
   seed: number;
