@@ -3,6 +3,7 @@ import { SoundAnalyser } from '../src/audio/analysis';
 import { BufferReader } from '../src/audio/ingest';
 import { FFT_SIZE, OfflineSpectrum, createWindow } from '../src/audio/window';
 import { DEFAULT_SETTINGS } from '../src/config/settings';
+import { DEMO_START, PHRASE_SEC, renderDemo } from './demo-render';
 
 const SR = 48000;
 
@@ -44,14 +45,18 @@ function run(samples: Float32Array, seconds: number, fps = 60) {
   const reader = new BufferReader({ sampleRate: SR, channels: [samples] });
   const a = new SoundAnalyser();
   const hits: { t: number; band: string }[] = [];
+  const drops: number[] = [];
+  const tension: { t: number; v: number }[] = [];
   let maxLevel = 0;
   for (let i = 0; i < seconds * fps; i++) {
     const t = i / fps;
     const f = a.analyse(reader.windowAt(t), t * 1000, DEFAULT_SETTINGS);
     for (const b of f.hits) hits.push({ t, band: b });
+    if (f.drop) drops.push(t);
+    tension.push({ t, v: f.tension });
     maxLevel = Math.max(maxLevel, f.level);
   }
-  return { hits, maxLevel };
+  return { hits, drops, tension, maxLevel };
 }
 
 describe('SoundAnalyser', () => {
@@ -80,4 +85,45 @@ describe('SoundAnalyser', () => {
     expect(a.features.active).toBe(false);
     expect(a.features.level).toBeCloseTo(0.95);
   });
+
+  it('stays out of Build and never drops in steady music', () => {
+    const { drops, tension } = run(kicks(40, 60 / 112), 40);
+    expect(drops).toHaveLength(0);
+    expect(Math.max(...tension.map(x => x.v))).toBeLessThan(0.5);
+  });
+});
+
+describe('Drop detection on the demo rhythm', () => {
+  // two 16-bar phrases and a bit: each ends with a 4-bar breakdown (no kick), the kick returns on the next phrase
+  const seconds = DEMO_START + 2 * PHRASE_SEC + 6;
+  const returns = [1, 2].map(p => DEMO_START + p * PHRASE_SEC);
+  const breakdowns = returns.map(r => [r - PHRASE_SEC / 4, r]);
+  const demo = renderDemo(seconds, SR);
+
+  for (const [name, gain] of [
+    ['at full level', 1],
+    ['at a quarter of the level (quiet input)', 0.25],
+  ] as const) {
+    it(`fires exactly one drop when the kick returns after each breakdown, ${name}`, () => {
+      const { drops, tension } = run(
+        demo.map(x => x * gain),
+        seconds,
+      );
+      expect(drops).toHaveLength(2);
+      drops.forEach((t, i) => {
+        // on the returning kick, within a few frames
+        expect(t).toBeGreaterThanOrEqual(returns[i]);
+        expect(t).toBeLessThan(returns[i] + 0.3);
+      });
+      for (const [b0, b1] of breakdowns) {
+        const during = tension.filter(x => x.t > b0 && x.t < b1).map(x => x.v);
+        // ~2 s into the breakdown the Build label is full
+        expect(Math.max(...during)).toBe(1);
+        expect(tension.find(x => x.t > b0 && x.v >= 0.8)!.t - b0).toBeLessThan(3);
+      }
+      // outside the breakdowns tension stays low (the half-bar gaps every 4 bars do not count as a breakdown)
+      const steady = tension.filter(x => !breakdowns.some(([b0, b1]) => x.t > b0 && x.t < b1 + 0.5));
+      expect(Math.max(...steady.map(x => x.v))).toBeLessThan(0.8);
+    }, 30000);
+  }
 });

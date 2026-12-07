@@ -7,6 +7,37 @@
  */
 export const DEMO_BPM = 112;
 
+export interface DemoStep {
+  /** a kick starts on this eighth note */
+  kick: boolean;
+  /** hi-hat gain */
+  hatGain: number;
+  /** target gain of the pad (4-bar swell) */
+  padGain: number;
+  /** bars 13-16 of the 16-bar phrase: no kick */
+  breakdown: boolean;
+}
+
+/**
+ * The score of eighth note `n` (from 0): kick on every beat except the last half of every 4th bar and the 4-bar
+ * breakdown that ends each 16-bar phrase (the drop is the kick returning on bar 1 of the next phrase).
+ * Pure, so tests can render the same rhythm without Web Audio.
+ */
+export function demoStep(n: number): DemoStep {
+  const bar = Math.floor(n / 8),
+    inBar = n % 8,
+    phrase = bar % 16,
+    breakdown = phrase >= 12;
+  const swell = 0.5 - 0.5 * Math.cos((n / 8 / 4) * Math.PI);
+  return {
+    kick: n % 2 === 0 && !breakdown && !(bar % 4 === 3 && inBar >= 4),
+    // hats get louder through the breakdown, then fall back to the groove
+    hatGain: breakdown ? 0.06 + (0.3 * ((phrase - 12) * 8 + inBar)) / 32 : n % 2 ? 0.18 : 0.08,
+    padGain: 0.15 + 0.85 * swell,
+    breakdown,
+  };
+}
+
 export class DemoRhythm {
   private readonly out: GainNode;
   private readonly pad: GainNode;
@@ -54,12 +85,8 @@ export class DemoRhythm {
       eighth = 60 / DEMO_BPM / 2;
     while (this.next < until) {
       const t = this.next,
-        n = this.n;
-      const bar = Math.floor(n / 8),
-        inBar = n % 8,
-        phrase = bar % 16,
-        breakdown = phrase >= 12; // bars 13-16 of each phrase: breakdown, then the drop
-      if (n % 2 === 0 && !breakdown && !(bar % 4 === 3 && inBar >= 4)) {
+        step = demoStep(this.n);
+      if (step.kick) {
         const o = ctx.createOscillator(),
           g = ctx.createGain();
         o.frequency.setValueAtTime(130, t);
@@ -76,12 +103,10 @@ export class DemoRhythm {
       hp.type = 'highpass';
       hp.frequency.value = 7000;
       h.buffer = this.noise;
-      // hats get louder through the breakdown, then fall back to the groove
-      hg.gain.value = breakdown ? 0.06 + (0.3 * ((phrase - 12) * 8 + inBar)) / 32 : n % 2 ? 0.18 : 0.08;
+      hg.gain.value = step.hatGain;
       h.connect(hp).connect(hg).connect(this.out);
       h.start(t);
-      const swell = 0.5 - 0.5 * Math.cos((n / 8 / 4) * Math.PI);
-      this.pad.gain.setTargetAtTime(0.15 + 0.85 * swell, t, 0.4); // 4-bar swell
+      this.pad.gain.setTargetAtTime(step.padGain, t, 0.4);
       this.next += eighth;
       this.n++;
     }

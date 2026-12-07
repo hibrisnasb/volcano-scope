@@ -85,10 +85,13 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   Classic); `computeCamera` applies it (scaled by viewMix, so the flat map stays flat); drag/zoom/beat push still add
   on top. Setting `camera`: 'music' (default) | 'classic' (old fixed 30 deg view + optional sway). Tests:
   tests/director.test.ts.
-- KNOWN BUG (found 7 Dec 2026, not fixed yet): drops never fire on the demo since detection v2. The drop detector reads
-  the kick band as a dB-mapped level (0..255 of -80..-20 dB), and in that compressed scale a breakdown only falls to
-  ~40-70% of its reference, never below the 50% that builds tension. Fix in `src/audio/analysis.ts` (use linear band
-  energy, or a dB-difference threshold) and add a test with a breakdown + drop.
+- Drop detection (fixed 7 Dec 2026; drops had never fired since detection v2): the detector works on the kick band's
+  LINEAR mean magnitude (`BandState.energy`), not the dB-mapped 0..255 level. In dB a breakdown with a bass pad still
+  leaking into 40-100 Hz only fell to ~40-70% of the reference, never below the 50% that builds tension. Same rules as
+  before: kick under 0.5x its 15 s reference for ~2 s = full tension (Build), back to 0.9x after that = drop, 8 s
+  cooldown; the reference warms up fast only while it is below `SILENT_ENERGY` (2e-4, ~-74 dB). Tests render the demo
+  without Web Audio (`tests/demo-render.ts`, same score via `demoStep` in `src/audio/demo.ts`) and expect exactly one
+  drop per phrase, on the returning kick, at full and quarter level, and none in steady music.
 - Video export (Settings > Export video): own Scene + SoundAnalyser + Renderer on an OffscreenCanvas, audio decoded
   or rendered offline (`src/audio/ingest.ts`, `OfflineSpectrum` matches the AnalyserNode), mediabunny muxes MP4
   (H.264 > HEVC > VP9 > AV1; AAC > Opus). `resScale` uniform (= width/2560) keeps glow and grain the same at 4K;
