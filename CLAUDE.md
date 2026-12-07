@@ -79,9 +79,12 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
 - Settings are saved under `volcano-scope-3` with readable keys; old `volcano-scope-2` saves are migrated once.
 - Music-driven camera (Dec 2026, user asked): `CameraDirector` in `src/scene/director.ts`, stepped inside `Scene.step`
   (pure, no randomness, so the video export gets the same moves). 5 shots in order: orbit (30 deg), ridge pass (12 deg,
-  1.3x), overview (62 deg, 0.85x), summit (40 deg, 2.1x, aimed at the summit), low wide (18 deg). 16 detected kicks ->
-  next shot with a 2.5 s glide; a drop -> hard CUT skipping one shot (contrast); no beat for 4 s and 14 s on a shot ->
-  next shot with a 4 s glide; drift around the mountain speeds up with loudness. FrameState.camera = the pose (null =
+  1.3x), overview (62 deg, 0.85x), summit (40 deg, 2.1x, aimed at the summit), low wide (18 deg).
+  Contemplative by default (user asked for "a slow drone flight", 7 Dec 2026): next shot after 32 kicks AND >= 20 s,
+  8 s eased glide; a drop -> 4 s glide to the next shot; slow drift (0.4x), a gentle float (elevation +-2.5 deg / 19 s,
+  zoom +-5% / 27 s) and output smoothing (1.2 s). Energetic only for fast, loud music (kick tempo >= 140 BPM from the
+  median of recent kick gaps and 3 s average loudness >= 0.35; back below 130 BPM or when quieter): hard cut every 16
+  kicks, a drop -> CUT skipping one shot. No beat for 4 s: 30 s per shot, 10 s glide. Constants in `PACING`. FrameState.camera = the pose (null =
   Classic); `computeCamera` applies it (scaled by viewMix, so the flat map stays flat); drag/zoom/beat push still add
   on top. Setting `camera`: 'music' (default) | 'classic' (old fixed 30 deg view + optional sway). Tests:
   tests/director.test.ts.
