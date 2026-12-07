@@ -121,6 +121,7 @@ export class Scene {
   private mycFront = 0;
   private mycTips = 0;
   private mycSeed = 0;
+  private mycFlow = 0.25;
 
   // eased view state
   private viewMix: number;
@@ -291,7 +292,8 @@ export class Scene {
 
   /**
    * Mycelium growth, driven by the sound ("both": reach AND weight):
-   *  - loudness sets how far the growth front wants to be; it grows at a living pace and withers back slowly
+   *  - loudness sets how far the growth front wants to be (and how fast nutrients stream along the strands);
+   *    it grows briskly and withers back slowly
    *  - kicks and bass send a nutrient pulse outward from the origins that swells the strands it passes
    *  - hi-hats make the growing tips glint; a drop is a burst of growth
    *  - no sound: it grows over 25 s, then breathes gently
@@ -318,7 +320,7 @@ export class Scene {
         const t = (this.clock - this.arrivedAt) / 25000;
         target = t < 1 ? t : 0.88 + 0.12 * Math.sin(this.clock / 4000);
       }
-      const rate = target > this.mycReach ? dt / 2500 : dt / 6000;
+      const rate = target > this.mycReach ? dt / 1200 : dt / 3500;
       this.mycReach += Math.sign(target - this.mycReach) * Math.min(Math.abs(target - this.mycReach), rate);
     }
     if (drop) {
@@ -340,6 +342,9 @@ export class Scene {
     this.mycPulse *= decay(0.955);
     this.mycTips *= decay(0.8);
     this.mycFront += (dt / 1500) * Math.max(this.mycReach, 0.2);
+    // streaming speed follows the loudness (eased), gentle in silence
+    const flowTarget = sound ? 0.15 + 0.85 * Math.max(0, audio.level) : 0.25;
+    this.mycFlow += (flowTarget - this.mycFlow) * Math.min(1, dt / 400);
   }
 
   step(rdt: number, paused: boolean, audio: AudioFeatures): StepResult {
@@ -546,6 +551,7 @@ export class Scene {
           reach: this.mycReach,
           pulse: Math.min(1.5, this.mycPulse),
           front: this.mycFront,
+          flow: this.mycFlow,
           tips: this.mycTips,
           seed: this.mycSeed,
         },

@@ -105,6 +105,13 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   nutrient pulse travelling outward along birth (swells strands), hats -> tip glint, drop -> +0.3 reach burst; silent
   -> grows over 25 s then breathes; switching volcano -> old network withers, then the new one grows. Contour lines
   stay at ~28% as a map. Tests: tests/mycelium.test.ts + Scene mycelium tests.
+- Mycelium made organic/3D (Dec 2026, user said it looked static and the look colours didn't affect it): a smooth
+  drift field sways the network and breathes strand widths (same value at the same place, so joined segments move
+  together); fine aerial hyphae lift 35-145 m off the ground while cords hug it; beads of nutrient stream outward
+  along birth (speed = `flow`, eased toward 0.15 + 0.85 x loudness, 0.25 in silence); tube shading in
+  `mycelium.frag.glsl` (bright core, highlight, hair-style key-light term); colour = look colour (tint 0.7 height,
+  0.55 thermal, 0.8 inferno, 0.85 red), growing tips near white; reach grows dt/1200 and withers dt/3500; kick/bass
+  swell 2x. Don't name a GLSL local `look`: the shared shade chunk has a `look` uniform.
 - Video export (Settings > Export video): own Scene + SoundAnalyser + Renderer on an OffscreenCanvas, audio decoded
   or rendered offline (`src/audio/ingest.ts`, `OfflineSpectrum` matches the AnalyserNode), mediabunny muxes MP4
   (H.264 > HEVC > VP9 > AV1; AAC > Opus). `resScale` uniform (= width/2560) keeps glow and grain the same at 4K;

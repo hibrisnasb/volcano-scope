@@ -121,6 +121,16 @@ describe('Scene', () => {
       expect(drop.reach).toBeGreaterThan(before + 0.25);
     });
 
+    it('streams faster when the music is louder, and gently in silence', () => {
+      const s = new Scene(lib, myc);
+      s.start(0);
+      const calm = run(s, 2000).flow;
+      const loud = run(s, 2000, { active: true, level: 0.9 }).flow;
+      const soft = run(s, 2000, { active: true, level: 0.1 }).flow;
+      expect(calm).toBeGreaterThan(0.2);
+      expect(loud).toBeGreaterThan(soft + 0.5);
+    });
+
     it('grows slowly on its own in silence', () => {
       const s = new Scene(lib, myc);
       s.start(0);

@@ -34,9 +34,11 @@ const MYCELIUM_UNIFORMS = [
   'mseed',
   'mmix',
   'mtint',
+  'mtime',
+  'mflow',
 ];
-/** how much each look tints the cream-white hyphae (height colours stay nearly white, like the references) */
-const MYCELIUM_TINT = [0.12, 0.5, 0.55, 0.6];
+/** how much each look colours the cream-white hyphae (the growing tips stay near white) */
+const MYCELIUM_TINT = [0.7, 0.55, 0.8, 0.85];
 const POST_UNIFORMS = [
   'S',
   'res',
@@ -409,7 +411,9 @@ export class Renderer {
       gl.uniform1f(this.M.mtips, m.tips);
       gl.uniform1f(this.M.mseed, m.seed);
       gl.uniform1f(this.M.mmix, m.mix);
-      gl.uniform1f(this.M.mtint, MYCELIUM_TINT[LOOK_INDEX[o.look]] ?? 0.3);
+      gl.uniform1f(this.M.mtint, MYCELIUM_TINT[LOOK_INDEX[o.look]] ?? 0.7);
+      gl.uniform1f(this.M.mtime, f.timeSec);
+      gl.uniform1f(this.M.mflow, m.flow);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mycInstances);
     }
 
