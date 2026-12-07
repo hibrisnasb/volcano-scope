@@ -3,6 +3,8 @@
  * files, the sound source buttons, the level meter, band labels and the live spectrum view, and the volcano label.
  */
 import type { App, AppUi } from '../app';
+import { formatElapsed, LiveRecorder, recordingName } from '../export/recorder';
+import { download } from './export-panel';
 import { BAND_RANGES } from '../audio/analysis';
 import type { SourceKind } from '../config/settings';
 import type { StepResult } from '../scene/scene';
@@ -27,6 +29,10 @@ export class Hud implements AppUi {
   private readonly statEl = byId('sStat');
   private readonly srcGroup = byId('sSrc');
   private readonly soundBtn = byId('bSnd');
+  private readonly recBtn = byId('bRec');
+  private readonly recDot = byId('recDot');
+  private readonly recorder = new LiveRecorder();
+  private recShown = '';
   private readonly levelBar = byId('mLvl');
   private readonly spectrumCanvas = byId<HTMLCanvasElement>('spv');
   private readonly labelBox = byId('lab');
@@ -68,6 +74,10 @@ export class Hud implements AppUi {
   }
 
   frame(step: StepResult): void {
+    if (this.recorder.recording) {
+      const t = 'REC ' + formatElapsed(this.recorder.elapsedMs);
+      if (t !== this.recShown) this.recDot.textContent = this.recShown = t;
+    }
     if (step.label !== this.shownLabel) this.showLabel(step.label);
     this.labelBox.style.opacity = String(step.labelOpacity);
     for (const b of step.events.fired) blink(byId('h-' + b), 110);
@@ -118,6 +128,49 @@ export class Hud implements AppUi {
       void app.input.start('mic');
     });
     byId('bFs').addEventListener('click', toggleFullscreen);
+    this.recBtn.addEventListener('click', () => void this.toggleRecording());
+  }
+
+  /** Live recording: start, or stop and save the video (named after the volcano and the time). */
+  async toggleRecording(): Promise<void> {
+    const app = this.app;
+    if (this.recorder.recording) {
+      this.setRecording(false);
+      this.recDot.textContent = 'Saving…';
+      this.recDot.hidden = false;
+      const blob = await this.recorder.stop();
+      download(blob, recordingName(app.scene.current.key, new Date(), this.recorder.extension));
+      this.flash(`Saved the recording (${(blob.size / 1e6).toFixed(1)} MB).`);
+      return;
+    }
+    try {
+      this.recorder.start(app.canvas, app.input.recordingStream());
+      this.setRecording(true);
+    } catch (e) {
+      this.flash(e instanceof Error ? e.message : 'Could not start recording.');
+    }
+  }
+
+  private setRecording(on: boolean): void {
+    this.recBtn.classList.toggle('rec-on', on);
+    this.recBtn.textContent = on ? '■ Stop' : '● Record';
+    this.recBtn.setAttribute(
+      'aria-label',
+      on ? 'Stop recording and save the video (R)' : 'Record a live video (R)',
+    );
+    this.recDot.classList.toggle('on', on);
+    this.recDot.hidden = !on;
+    this.recShown = '';
+  }
+
+  /** a short message in the corner indicator */
+  private flash(text: string): void {
+    this.recDot.classList.remove('on');
+    this.recDot.textContent = text;
+    this.recDot.hidden = false;
+    setTimeout(() => {
+      if (!this.recorder.recording) this.recDot.hidden = true;
+    }, 4000);
   }
 
   private bindKeys(): void {
@@ -143,6 +196,7 @@ export class Hud implements AppUi {
         e.preventDefault();
       } else if (e.key === 's' || e.key === 'S') this.panel.open(!this.panel.isOpen);
       else if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+      else if (e.key === 'r' || e.key === 'R') void this.toggleRecording();
       else if (e.key === 'Escape' && this.panel.isOpen) {
         this.panel.open(false);
         byId('bSet').focus();

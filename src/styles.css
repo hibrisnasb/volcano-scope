@@ -432,3 +432,42 @@ body.exporting .stage::after {
   font-size: 14px;
   letter-spacing: 0.04em;
 }
+
+/* live recording: the button turns red, and a small indicator (outside the picture, so not recorded) shows the time */
+.hb.rec-on {
+  border-color: #e5484d;
+  color: #fff;
+  background: rgba(120, 20, 24, 0.75);
+}
+.rec-dot {
+  position: fixed;
+  z-index: 6;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: max(16px, env(safe-area-inset-left, 0px));
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(10, 11, 14, 0.72);
+  color: #fff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rec-dot.on::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+  animation: recPulse 1.2s ease-in-out infinite;
+}
+@keyframes recPulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot.on::before {
+    animation: none;
+  }
+}

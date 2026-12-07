@@ -105,6 +105,13 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   nutrient pulse travelling outward along birth (swells strands), hats -> tip glint, drop -> +0.3 reach burst; silent
   -> grows over 25 s then breathes; switching volcano -> old network withers, then the new one grows. Contour lines
   stay at ~28% as a map. Tests: tests/mycelium.test.ts + Scene mycelium tests.
+- Live recording (Dec 2026, user asked for "just a live recording option" next to the offline export):
+  `src/export/recorder.ts` (`LiveRecorder`) records the canvas (`captureStream(60)`, 16 Mbit/s) plus the sound tapped
+  from the analyser (`LiveAudioInput.recordingStream()`, a MediaStreamDestination that survives source changes, so the
+  MICROPHONE is recorded without being played aloud) with MediaRecorder: MP4 (H.264+AAC) first, WebM fallback.
+  HUD button "Record"/"Stop" + R key; a "REC m:ss" indicator outside the canvas (never in the video); on stop the file
+  downloads as volcano-scope-<volcano>-<yyyy-mm-dd-hhmm>.<ext>. Picture = live canvas size. Saving works on the public
+  site; inside a Claude artifact downloads are blocked. Verified: 5 s take -> playable MP4 1952x1098 with audio.
 - Mycelium made organic/3D (Dec 2026, user said it looked static and the look colours didn't affect it): a smooth
   drift field sways the network and breathes strand widths (same value at the same place, so joined segments move
   together); fine aerial hyphae lift 35-145 m off the ground while cords hug it; beads of nutrient stream outward
