@@ -43,6 +43,7 @@ export class App {
   ui!: AppUi;
   private lineWidth = 1;
   private uploaded = -1;
+  private uploadedMycelium = -1;
   private last = 0;
 
   constructor(
@@ -139,6 +140,10 @@ export class App {
       if (this.scene.contourVersion !== this.uploaded) {
         this.renderer.upload(this.scene.tracer.segments, this.scene.tracer.count, this.scene.heights);
         this.uploaded = this.scene.contourVersion;
+      }
+      if (this.scene.mycelium && this.scene.myceliumVersion !== this.uploadedMycelium) {
+        this.renderer.uploadMycelium(this.scene.mycelium);
+        this.uploadedMycelium = this.scene.myceliumVersion;
       }
       this.renderer.render(step.frame, this.renderOptions());
     }

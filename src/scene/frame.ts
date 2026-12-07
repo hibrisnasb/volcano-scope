@@ -38,6 +38,8 @@ export interface FrameState {
   heightScale: number;
   /** extra zoom from "Camera push" beats */
   cameraPush: number;
+  /** the mycelium layer ("Draw as: Mycelium") */
+  mycelium: MyceliumFrame;
   /** shot chosen by the music-driven camera; null = classic camera (fixed view, optional sway) */
   camera: CameraPose | null;
   /** scene time, seconds (sway, grain) */
@@ -48,6 +50,19 @@ export interface FrameState {
   solidMix: number;
   /** finishing-pass values, eased toward the chosen look */
   post: PostLook;
+}
+
+export interface MyceliumFrame {
+  /** layer opacity, eased 0..1 when switching to or from Mycelium */
+  mix: number;
+  /** growth front, in birth units 0..1 (the sound drives it) */
+  reach: number;
+  /** nutrient pulse strength (kicks and bass) and its position along the network (birth units) */
+  pulse: number;
+  front: number;
+  /** tip glint strength (hi-hats) and its pattern */
+  tips: number;
+  seed: number;
 }
 
 /** Settings and view state the renderer reads directly (not simulated). */

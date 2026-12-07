@@ -7,6 +7,7 @@ import groundFrag from './ground.frag.glsl?raw';
 import groundVert from './ground.vert.glsl?raw';
 import linesFrag from './lines.frag.glsl?raw';
 import linesVert from './lines.vert.glsl?raw';
+import myceliumVert from './mycelium.vert.glsl?raw';
 import postFrag from './post.frag.glsl?raw';
 import postVert from './post.vert.glsl?raw';
 import shade from './shade.glsl?raw';
@@ -24,4 +25,6 @@ export const SHADERS = {
   lines: { vert: assemble(linesVert), frag: assemble(linesFrag) },
   ground: { vert: assemble(groundVert), frag: assemble(groundFrag) },
   post: { vert: assemble(postVert), frag: assemble(postFrag) },
+  // mycelium strands reuse the lines' fragment shader (anti-aliased edge, premultiplied colour)
+  mycelium: { vert: assemble(myceliumVert), frag: assemble(linesFrag) },
 };

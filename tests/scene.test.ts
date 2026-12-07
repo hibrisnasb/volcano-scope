@@ -76,4 +76,72 @@ describe('Scene', () => {
     expect(r.events.fired).toEqual(['kick']);
     expect(r.frame.shockwaves[1]).toBeGreaterThan(0); // kick = shockwave: lift > 0
   });
+
+  describe('mycelium', () => {
+    const myc = { ...DEFAULT_SETTINGS, drawAs: 'mycelium' as const, autoAdvanceSec: 0 };
+    const run = (s: Scene, ms: number, a: Partial<AudioFeatures> = {}) => {
+      let r = s.step(16, false, { ...silent(), ...a });
+      for (let t = 16; t < ms; t += 16) r = s.step(16, false, { ...silent(), ...a });
+      return r.frame.mycelium;
+    };
+
+    it('grows a network for the volcano on screen, from nothing', () => {
+      const s = new Scene(lib, myc);
+      s.start(0);
+      const first = s.step(16, false, silent()).frame.mycelium;
+      expect(s.mycelium?.count).toBeGreaterThan(50);
+      expect(first.reach).toBeLessThan(0.01);
+      expect(first.mix).toBe(1);
+    });
+
+    it('reaches further when the sound is louder, and withers back in quiet', () => {
+      const loud = new Scene(lib, myc),
+        soft = new Scene(lib, myc);
+      loud.start(0);
+      soft.start(0);
+      const a = run(loud, 4000, { active: true, level: 0.9 }),
+        b = run(soft, 4000, { active: true, level: 0.2 });
+      expect(a.reach).toBeGreaterThan(b.reach + 0.3);
+      const after = run(loud, 3000, { active: true, level: 0.05 });
+      expect(after.reach).toBeLessThan(a.reach);
+    });
+
+    it('thickens with kicks and bass, glints on hi-hats, bursts on a drop', () => {
+      const s = new Scene(lib, myc);
+      s.start(0);
+      run(s, 1000, { active: true, level: 0.5 });
+      expect(
+        s.step(16, false, { ...silent(), active: true, level: 0.5, hits: ['bass'] }).frame.mycelium.pulse,
+      ).toBeGreaterThan(0.9);
+      expect(
+        s.step(16, false, { ...silent(), active: true, level: 0.5, hits: ['hats'] }).frame.mycelium.tips,
+      ).toBeGreaterThan(0.75);
+      const before = s.step(16, false, { ...silent(), active: true, level: 0.5 }).frame.mycelium.reach;
+      const drop = s.step(16, false, { ...silent(), active: true, level: 0.5, drop: true }).frame.mycelium;
+      expect(drop.reach).toBeGreaterThan(before + 0.25);
+    });
+
+    it('grows slowly on its own in silence', () => {
+      const s = new Scene(lib, myc);
+      s.start(0);
+      expect(run(s, 5000).reach).toBeLessThan(0.3);
+      expect(run(s, 25000).reach).toBeGreaterThan(0.8);
+    });
+
+    it('lets the old network wither before the next volcano grows', async () => {
+      const s = new Scene(lib, { ...myc, morphSec: 3 });
+      s.start(0);
+      run(s, 3000, { active: true, level: 0.9 });
+      const old = s.mycelium;
+      await s.goTo(1);
+      run(s, 200, { active: true, level: 0.9 });
+      expect(s.mycelium).toBe(old); // still withering
+      run(s, 2500, { active: true, level: 0.9 });
+      expect(s.mycelium).not.toBe(old); // now the new volcano's network
+    });
+
+    it('accepts Mycelium as a saved choice', () => {
+      expect(myc.drawAs).toBe('mycelium');
+    });
+  });
 });
