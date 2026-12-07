@@ -77,6 +77,50 @@ describe('Scene', () => {
     expect(r.frame.shockwaves[1]).toBeGreaterThan(0); // kick = shockwave: lift > 0
   });
 
+  describe('echo', () => {
+    const withEcho = {
+      ...DEFAULT_SETTINGS,
+      reactions: { ...DEFAULT_SETTINGS.reactions, snare: 'echo' as const },
+    };
+    const sound = (level: number, hits: AudioFeatures['hits'] = []) => ({
+      ...silent(),
+      active: true,
+      level,
+      hits,
+    });
+
+    it('stays still without sound', () => {
+      const s = new Scene(lib, withEcho);
+      s.start(0);
+      expect(s.step(16, false, silent()).frame.echo).toBe(0);
+    });
+
+    it('vibrates gently with the loudness', () => {
+      const s = new Scene(lib, withEcho);
+      s.start(0);
+      const quiet = s.step(16, false, sound(0.1)).frame.echo,
+        loud = s.step(16, false, sound(0.9)).frame.echo;
+      expect(loud).toBeGreaterThan(quiet);
+      expect(loud).toBeLessThan(0.2); // a shimmer, not a hit
+    });
+
+    it('slices hard on its hit, then settles', () => {
+      const s = new Scene(lib, withEcho);
+      s.start(0);
+      const hit = s.step(16, false, sound(0.5, ['snare'])).frame;
+      expect(hit.echo).toBeGreaterThan(0.5);
+      let f = hit;
+      for (let i = 0; i < 60; i++) f = s.step(16, false, sound(0.5)).frame;
+      expect(f.echo).toBeLessThan(0.2);
+    });
+
+    it('can be switched off with the sliders', () => {
+      const s = new Scene(lib, { ...withEcho, echoStrength: 0, echoVibration: 0 });
+      s.start(0);
+      expect(s.step(16, false, sound(0.9, ['snare'])).frame.echo).toBe(0);
+    });
+  });
+
   describe('mycelium', () => {
     const myc = { ...DEFAULT_SETTINGS, drawAs: 'mycelium' as const, autoAdvanceSec: 0 };
     const run = (s: Scene, ms: number, a: Partial<AudioFeatures> = {}) => {

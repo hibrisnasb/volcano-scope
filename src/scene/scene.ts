@@ -102,6 +102,9 @@ export class Scene {
   /** music-driven camera (shots, phrase changes, cuts on drops) */
   readonly director = new CameraDirector();
   private spark = 0;
+  private echoHit = 0;
+  private echoSeed = 0;
+  private echoAt = 0;
   private sparkSeed = 0;
   private readonly waves: Wave[] = [];
   private readonly areas: Area[] = [];
@@ -254,6 +257,7 @@ export class Scene {
         if (this.areas.length > MAX_AREAS) this.areas.shift();
       }
     } else if (fx === 'push') this.push = Math.max(this.push, 1);
+    else if (fx === 'echo') this.echoHit = Math.max(this.echoHit, 1);
     else if (fx === 'sparkle') {
       this.spark = Math.min(1, 0.5 + S.flashStrength);
       this.sparkSeed = this.rand() * 500;
@@ -456,6 +460,16 @@ export class Scene {
     this.flash *= decay(0.8);
     this.push *= decay(0.88);
     this.spark *= decay(0.78);
+    this.echoHit *= decay(0.86);
+    // Echo: a gentle vibration with the loudness, plus hits; the slicing jumps to a new pattern ~14 times a second
+    const echo = Math.min(
+      1,
+      (sound ? S.echoVibration * 0.45 * audio.level : 0) + this.echoHit * S.echoStrength,
+    );
+    if (echo > 0.002 && this.clock - this.echoAt > 70) {
+      this.echoAt = this.clock;
+      this.echoSeed = (this.echoSeed + 17.31) % 997;
+    }
     for (const a of this.areas) a.i *= decay(0.9);
     for (let i = 0; i < MAX_AREAS; i++) {
       const a = this.areas[i];
@@ -543,6 +557,8 @@ export class Scene {
         summit: this.summit,
         spectrumStrength: sound && S.reactions.spectrum !== 'off' ? S.spectrumStrength : 0,
         spectrum: this.specU,
+        echo,
+        echoSeed: this.echoSeed,
         heightScale,
         cameraPush: S.cameraPush * 0.12 * this.push,
         camera: cameraPose,

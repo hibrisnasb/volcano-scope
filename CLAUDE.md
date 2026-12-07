@@ -108,6 +108,13 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   nutrient pulse travelling outward along birth (swells strands), hats -> tip glint, drop -> +0.3 reach burst; silent
   -> grows over 25 s then breathes; switching volcano -> old network withers, then the new one grows. Contour lines
   stay at ~28% as a map. Tests: tests/mycelium.test.ts + Scene mycelium tests.
+- Echo (Dec 2026, user asked for "shaking ... duplicating the vision" from a sliced-streak reference; chose both):
+  a post-pass effect (`echoSample` in post.frag.glsl). The frame is cut into 4 px horizontal bands that shift
+  sideways, a few taller 26 px blocks jump further (torn frame), each band smears to the left with fading copies,
+  two ghost copies sit left/right, and band gaps darken like scanlines. Two sources: "Echo" is a 5th effect in the
+  Reactions table (a hit = 1, decays 0.86/frame at 60 fps, x "Echo" strength, default 70%), and "Echo vibration
+  with loudness" (default 20%) adds 0.45 x level while sound is on. Pattern reseeds every 70 ms (FrameState.echoSeed),
+  computed in Scene so the video export matches. Both sliders at 0 = off. Tests: Scene "echo" tests.
 - Live recording (Dec 2026, user asked for "just a live recording option" next to the offline export):
   `src/export/recorder.ts` (`LiveRecorder`) records the canvas (`captureStream(60)`, 16 Mbit/s) plus the sound tapped
   from the analyser (`LiveAudioInput.recordingStream()`, a MediaStreamDestination that survives source changes, so the
