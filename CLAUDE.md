@@ -114,7 +114,8 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   two ghost copies sit left/right, and band gaps darken like scanlines. Two sources: "Echo" is a 5th effect in the
   Reactions table (a hit = 1, decays 0.86/frame at 60 fps, x "Echo" strength, default 70%), and "Echo vibration
   with loudness" (default 20%) adds 0.45 x level while sound is on. Pattern reseeds every 70 ms (FrameState.echoSeed),
-  computed in Scene so the video export matches. Both sliders at 0 = off. Tests: Scene "echo" tests.
+  computed in Scene so the video export matches. Both sliders at 0 = off. Echo (vibration included) is OFF
+  unless at least one Reactions row is set to Echo (user asked). Tests: Scene "echo" tests.
 - Live recording (Dec 2026, user asked for "just a live recording option" next to the offline export):
   `src/export/recorder.ts` (`LiveRecorder`) records the canvas (`captureStream(60)`, 16 Mbit/s) plus the sound tapped
   from the analyser (`LiveAudioInput.recordingStream()`, a MediaStreamDestination that survives source changes, so the
