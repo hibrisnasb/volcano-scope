@@ -7,7 +7,7 @@
 import { isLookId, type LookId } from './looks';
 
 /** What a detected sound (beat band) does to the picture. */
-export type Effect = 'off' | 'wave' | 'ring' | 'flash' | 'areas' | 'push' | 'sparkle';
+export type Effect = 'off' | 'wave' | 'ring' | 'flash' | 'areas' | 'push' | 'sparkle' | 'echo';
 /** How the overall loudness drives the drawing. */
 export type LoudnessMode = 'level' | 'frag' | 'breathe' | 'all' | 'off';
 export type DropAction = 'off' | 'next' | 'flash' | 'wave';
@@ -47,6 +47,10 @@ export interface Settings {
   fragmentAmount: number;
   shockwaveStrength: number;
   flashStrength: number;
+  /** Echo hits (the picture slices, smears and doubles) */
+  echoStrength: number;
+  /** a gentle Echo vibration that follows the loudness (0 = off) */
+  echoVibration: number;
   /** how far the camera pushes in on "Camera push" beats */
   cameraPush: number;
   spectrumStrength: number;
@@ -110,6 +114,8 @@ export const DEFAULT_SETTINGS: Settings = {
   fragmentAmount: 0.6,
   shockwaveStrength: 0.7,
   flashStrength: 0.6,
+  echoStrength: 0.7,
+  echoVibration: 0.2,
   cameraPush: 0.4,
   spectrumStrength: 0.6,
   heightFollowsLoudness: 0,

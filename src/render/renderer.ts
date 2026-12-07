@@ -52,6 +52,8 @@ const POST_UNIFORMS = [
   'bgB',
   'halo',
   'resScale',
+  'echo',
+  'echoSeed',
 ];
 
 export class WebGLUnavailableError extends Error {
@@ -440,6 +442,8 @@ export class Renderer {
     gl.uniform3fv(Q.bgB, p.bgB);
     gl.uniform3fv(Q.halo, p.halo);
     gl.uniform1f(Q.resScale, o.resScale);
+    gl.uniform1f(Q.echo, f.echo);
+    gl.uniform1f(Q.echoSeed, f.echoSeed);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 

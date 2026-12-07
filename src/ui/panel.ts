@@ -174,6 +174,8 @@ export class SettingsPanel {
     this.range('sFrag', 'fragmentAmount', pct);
     this.range('sWave', 'shockwaveStrength', pct);
     this.range('sFlash', 'flashStrength', pct);
+    this.range('sEcho', 'echoStrength', pct);
+    this.range('sEchoVib', 'echoVibration', pct);
     this.range('sKick', 'cameraPush', pct);
     this.range('sSpec', 'spectrumStrength', pct);
     this.range('sRise', 'heightFollowsLoudness', pct);

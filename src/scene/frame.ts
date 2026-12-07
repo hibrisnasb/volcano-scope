@@ -30,6 +30,9 @@ export interface FrameState {
   shockwaves: Float32Array;
   /** grid cell of the summit (centre of ring shockwaves) */
   summit: [number, number];
+  /** Echo, 0..1 (vibration with the loudness + hits), and the seed of its slicing */
+  echo: number;
+  echoSeed: number;
   /** 0 when the spectrum is off */
   spectrumStrength: number;
   /** 24 bands, 0..1 */
