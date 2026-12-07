@@ -21,6 +21,11 @@ export const BAND_ORDER: readonly Band[] = ['kick', 'bass', 'snare', 'hats', 'cu
 export const SPECTRUM_BANDS = 24;
 /** flux history per band (~0.75 s at 60 fps) */
 const HISTORY = 45;
+/**
+ * Mean linear magnitude below which a band counts as silent (about -74 dB): onsets need more than this, and the drop
+ * detector's kick reference warms up quickly until it gets above it.
+ */
+const SILENT_ENERGY = 2e-4;
 
 export type DetectionSettings = Pick<
   Settings,
@@ -46,8 +51,8 @@ export interface AudioFeatures {
 
 interface BandState {
   last: number;
-  /** band level 0..255, for the drop detector */
-  level: number;
+  /** mean linear magnitude of the band's bins this window (not dB), for the drop detector */
+  energy: number;
   history: Float32Array;
   head: number;
 }
@@ -75,7 +80,7 @@ export class SoundAnalyser {
 
   constructor() {
     for (const b of BAND_ORDER)
-      this.bands[b] = { last: -1e9, level: 0, history: new Float32Array(HISTORY), head: 0 };
+      this.bands[b] = { last: -1e9, energy: 0, history: new Float32Array(HISTORY), head: 0 };
   }
 
   /** Analyse one window (or `null` when no source is running). Returns the shared features object. */
@@ -142,13 +147,13 @@ export class SoundAnalyser {
       for (let j = 0; j < HISTORY; j++) sd += (d.history[j] - mu) ** 2;
       sd = Math.sqrt(sd / HISTORY);
       const gap = band === 'hats' ? Math.max(80, s.minBeatGapMs * 0.5) : s.minBeatGapMs;
-      if (flux > mu + k * sd && flux > mu * 1.3 && energy > 2e-4 && now - d.last > gap) {
+      if (flux > mu + k * sd && flux > mu * 1.3 && energy > SILENT_ENERGY && now - d.last > gap) {
         F.hits.push(band);
         d.last = now;
       }
       d.history[d.head] = flux;
       d.head = (d.head + 1) % HISTORY;
-      d.level = clamp01((20 * Math.log10(energy + 1e-9) + 80) / 60) * 255;
+      d.energy = energy;
     }
     // a kick also puts energy into 100-250 Hz: when both fire together it is the kick
     if (F.hits.includes('kick') && F.hits.includes('bass')) {
@@ -177,17 +182,18 @@ export class SoundAnalyser {
   /**
    * Drops: a breakdown (kick well below its long-run level for ~2 s) builds tension; the kick slamming back to
    * 0.9x its reference after full tension is the drop (at most one per 8 s).
+   * Works on the kick band's linear magnitude: on a dB scale a breakdown over a bass pad never fell below 0.5x.
    */
   private watchDrop(now: number): void {
     const F = this.features;
     const dt = Math.min(100, now - (this.lastDropT ?? now));
     this.lastDropT = now;
-    const k = this.bands.kick.level / 255;
+    const k = this.bands.kick.energy;
     this.fastK += (k - this.fastK) * (1 - Math.exp(-dt / 300));
-    this.refK += (k - this.refK) * (1 - Math.exp(-dt / (this.refK < 0.05 ? 1500 : 15000)));
+    this.refK += (k - this.refK) * (1 - Math.exp(-dt / (this.refK < SILENT_ENERGY ? 1500 : 15000)));
     if (this.fastK < this.refK * 0.5) F.tension = Math.min(1, F.tension + dt / 2200);
     else if (F.tension < 0.8) F.tension = Math.max(0, F.tension - dt / 2500);
-    if (F.tension >= 0.8 && this.fastK > this.refK * 0.9 && k > 0.12 && now - this.lastDrop > 8000) {
+    if (F.tension >= 0.8 && this.fastK > this.refK * 0.9 && k > SILENT_ENERGY && now - this.lastDrop > 8000) {
       F.tension = 0;
       this.lastDrop = now;
       F.drop = true;
