@@ -11,7 +11,7 @@
  *  - Switching volcano always morphs the height field (3-20 s), re-tracing the contours every frame.
  */
 import { LOOKS, postLookOf, type PostLook } from '../config/looks';
-import type { Band, Effect, Settings } from '../config/settings';
+import { BANDS, type Band, type Effect, type Settings } from '../config/settings';
 import type { AudioFeatures } from '../audio/analysis';
 import { ContourTracer, findSummit } from '../terrain/contours';
 import { fineOf, geoOf, stepFor, type Geo, type TerrainLibrary, type VolcanoMeta } from '../terrain/terrain';
@@ -461,11 +461,12 @@ export class Scene {
     this.push *= decay(0.88);
     this.spark *= decay(0.78);
     this.echoHit *= decay(0.86);
-    // Echo: a gentle vibration with the loudness, plus hits; the slicing jumps to a new pattern ~14 times a second
-    const echo = Math.min(
-      1,
-      (sound ? S.echoVibration * 0.45 * audio.level : 0) + this.echoHit * S.echoStrength,
-    );
+    // Echo: only when a sound's effect is set to Echo. Then a gentle vibration with the loudness, plus the hits;
+    // the slicing jumps to a new pattern ~14 times a second
+    const echoChosen = BANDS.some(b => S.reactions[b] === 'echo');
+    const echo = echoChosen
+      ? Math.min(1, (sound ? S.echoVibration * 0.45 * audio.level : 0) + this.echoHit * S.echoStrength)
+      : 0;
     if (echo > 0.002 && this.clock - this.echoAt > 70) {
       this.echoAt = this.clock;
       this.echoSeed = (this.echoSeed + 17.31) % 997;

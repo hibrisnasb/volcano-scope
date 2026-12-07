@@ -114,6 +114,12 @@ describe('Scene', () => {
       expect(f.echo).toBeLessThan(0.2);
     });
 
+    it('is off unless a sound is set to Echo, even when loud', () => {
+      const s = new Scene(lib, DEFAULT_SETTINGS);
+      s.start(0);
+      for (let i = 0; i < 10; i++) expect(s.step(16, false, sound(1, ['snare', 'kick'])).frame.echo).toBe(0);
+    });
+
     it('can be switched off with the sliders', () => {
       const s = new Scene(lib, { ...withEcho, echoStrength: 0, echoVibration: 0 });
       s.start(0);
