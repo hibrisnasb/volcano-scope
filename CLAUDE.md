@@ -92,6 +92,19 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   cooldown; the reference warms up fast only while it is below `SILENT_ENERGY` (2e-4, ~-74 dB). Tests render the demo
   without Web Audio (`tests/demo-render.ts`, same score via `demoStep` in `src/audio/demo.ts`) and expect exactly one
   drop per phrase, on the returning kick, at full and quarter level, and none in steady music.
+- Mycelium (Dec 2026, user asked, "as biological and natural as possible", petri-dish references): Draw as = Lines /
+  Solid mountain / Mycelium. `src/terrain/mycelium.ts` grows one network per volcano (seeded by `hashKey(key)`, cached
+  in Scene): 8 inoculation points = lowest ground in each compass sector around the summit (so it climbs from every
+  side; a single-lowest-valley choice piled everything on one side), 10 spokes each, tip growth 1.3 cells/step with
+  wander, outward heading 0.35 + uphill 0.12 (strong uphill made everything converge on the summit), apical branching
+  0.14/step eased as the colony nears 5,000 tips, tips stop in cells already crossed twice (fusion), cap 150k segments.
+  Width = sqrt(tips fed / max) (pipe model; a log scale made everything look the same). Birth = 0.7 x growth-order
+  rank + 0.3 x height, never earlier than its parent. Rendered by `mycelium.vert.glsl` (reuses lines.frag) as strands
+  on the surface (height texture R32F on unit 1, bilinear by texelFetch, +12 m), ADDITIVE blend, tint per look
+  (height 0.12 .. red 0.6). Sound ("both" chosen): loudness -> reach (grows dt/2500, withers dt/6000), kick/bass ->
+  nutrient pulse travelling outward along birth (swells strands), hats -> tip glint, drop -> +0.3 reach burst; silent
+  -> grows over 25 s then breathes; switching volcano -> old network withers, then the new one grows. Contour lines
+  stay at ~28% as a map. Tests: tests/mycelium.test.ts + Scene mycelium tests.
 - Video export (Settings > Export video): own Scene + SoundAnalyser + Renderer on an OffscreenCanvas, audio decoded
   or rendered offline (`src/audio/ingest.ts`, `OfflineSpectrum` matches the AnalyserNode), mediabunny muxes MP4
   (H.264 > HEVC > VP9 > AV1; AAC > Opus). `resScale` uniform (= width/2560) keeps glow and grain the same at 4K;

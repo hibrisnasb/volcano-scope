@@ -171,7 +171,8 @@ export async function exportVideo(o: ExportOptions): Promise<ExportResult> {
 
   const t0 = performance.now();
   let audioSec = 0,
-    uploaded = -1;
+    uploaded = -1,
+    uploadedMycelium = -1;
   try {
     for (let i = 0; i < frames; i++) {
       checkAbort();
@@ -186,6 +187,10 @@ export async function exportVideo(o: ExportOptions): Promise<ExportResult> {
       if (scene.contourVersion !== uploaded) {
         renderer.upload(scene.tracer.segments, scene.tracer.count, scene.heights);
         uploaded = scene.contourVersion;
+      }
+      if (scene.mycelium && scene.myceliumVersion !== uploadedMycelium) {
+        renderer.uploadMycelium(scene.mycelium);
+        uploadedMycelium = scene.myceliumVersion;
       }
       renderer.render(step.frame, renderOpts);
       await video.add(t, 1 / o.fps);

@@ -1,7 +1,8 @@
 /**
- * WebGL2 renderer. Three programs:
+ * WebGL2 renderer. Four programs:
  *   ground  the terrain mesh 70 m below the lines (black occluder, or the lit "Solid mountain")
  *   lines   one instanced quad per contour segment, MAX-blended
+ *   mycelium one instanced quad per hypha segment lying on the surface, added (dense growth glows white)
  *   post    glow from the scene's mip levels, soft focus, grain, vignette
  * The scene is drawn into an offscreen colour+depth target (so it can be blurred via mipmaps), then finished to the
  * canvas. One Renderer per canvas: the live view and the video exporter each have their own.
@@ -9,6 +10,7 @@
 import { LOOK_INDEX } from '../config/looks';
 import { PALETTE_COLOURS, PALETTE_HEIGHTS } from '../config/palette';
 import { SEGMENT_STRIDE } from '../terrain/contours';
+import { MYCELIUM_STRIDE, type MyceliumNet } from '../terrain/mycelium';
 import type { FrameState, RenderOptions } from '../scene/frame';
 import { ASPECT, computeCamera } from './camera';
 import { SHADERS } from './shaders';
@@ -22,6 +24,19 @@ const SHARED_UNIFORMS = [
 ]; // prettier-ignore
 const LINE_UNIFORMS = [...SHARED_UNIFORMS, 'res', 'lw'];
 const GROUND_UNIFORMS = [...SHARED_UNIFORMS, 'drop', 'solid', 'lstep'];
+const MYCELIUM_UNIFORMS = [
+  ...LINE_UNIFORMS,
+  'HT',
+  'reach',
+  'mpulse',
+  'mfront',
+  'mtips',
+  'mseed',
+  'mmix',
+  'mtint',
+];
+/** how much each look tints the cream-white hyphae (height colours stay nearly white, like the references) */
+const MYCELIUM_TINT = [0.12, 0.5, 0.55, 0.6];
 const POST_UNIFORMS = [
   'S',
   'res',
@@ -48,6 +63,14 @@ export class Renderer {
   private lineProg!: WebGLProgram;
   private groundProg!: WebGLProgram;
   private postProg!: WebGLProgram;
+  private mycProg!: WebGLProgram;
+  private M: Uniforms = {};
+  private mycVao!: WebGLVertexArrayObject;
+  private mycBuf!: WebGLBuffer;
+  private mycCapacity = 0;
+  private mycInstances = 0;
+  /** terrain heights as a texture, so mycelium strands can sit on the (possibly morphing) surface */
+  private heightTex!: WebGLTexture;
   private U: Uniforms = {};
   private G: Uniforms = {};
   private Q: Uniforms = {};
@@ -109,9 +132,11 @@ export class Renderer {
     this.lineProg = this.link(SHADERS.lines.vert, SHADERS.lines.frag, LINE_UNIFORMS, this.U);
     this.groundProg = this.link(SHADERS.ground.vert, SHADERS.ground.frag, GROUND_UNIFORMS, this.G);
     this.postProg = this.link(SHADERS.post.vert, SHADERS.post.frag, POST_UNIFORMS, this.Q);
+    this.mycProg = this.link(SHADERS.mycelium.vert, SHADERS.mycelium.frag, MYCELIUM_UNIFORMS, this.M);
     for (const [prog, u] of [
       [this.lineProg, this.U],
       [this.groundProg, this.G],
+      [this.mycProg, this.M],
     ] as const) {
       gl.useProgram(prog);
       gl.uniform3fv(u.C, PALETTE_COLOURS);
@@ -176,6 +201,32 @@ export class Renderer {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
     this.indexCount = q;
 
+    // mycelium: the same unit quad, instanced once per hypha segment (x0, y0, x1, y1, birth, thick, gen, random)
+    this.mycVao = gl.createVertexArray()!;
+    gl.bindVertexArray(this.mycVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf);
+    loc = gl.getAttribLocation(this.mycProg, 'corner');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+    this.mycBuf = gl.createBuffer()!;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.mycBuf);
+    const mStride = MYCELIUM_STRIDE * 4;
+    loc = gl.getAttribLocation(this.mycProg, 'seg');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, mStride, 0);
+    gl.vertexAttribDivisor(loc, 1);
+    loc = gl.getAttribLocation(this.mycProg, 'info');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, mStride, 16);
+    gl.vertexAttribDivisor(loc, 1);
+    this.heightTex = gl.createTexture()!;
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, W, H);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.activeTexture(gl.TEXTURE0);
+
     this.postVao = gl.createVertexArray()!; // the full-screen triangle needs no attributes
     gl.bindVertexArray(null);
   }
@@ -194,6 +245,23 @@ export class Renderer {
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, segments, 0, n);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.heightBuf);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, heights);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.gridW, this.gridH, gl.RED, gl.FLOAT, heights);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+
+  /** Upload a mycelium network (once per volcano). */
+  uploadMycelium(net: MyceliumNet): void {
+    const gl = this.gl,
+      n = net.count * MYCELIUM_STRIDE;
+    this.mycInstances = net.count;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.mycBuf);
+    if (n > this.mycCapacity) {
+      this.mycCapacity = Math.ceil(n * 1.2);
+      gl.bufferData(gl.ARRAY_BUFFER, this.mycCapacity * 4, gl.DYNAMIC_DRAW);
+    }
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, net.segments, 0, n);
   }
 
   /** Size the drawing buffer. The picture is always 16:9. */
@@ -318,8 +386,32 @@ export class Renderer {
     setShared(this.U);
     gl.uniform2f(this.U.res, cw, ch);
     gl.uniform1f(this.U.lw, o.lineWidth);
-    gl.uniform1f(this.U.amp, 1 - 0.25 * f.solidMix);
+    // with Mycelium the contour lines stay as a faint map underneath
+    gl.uniform1f(this.U.amp, 1 - 0.25 * f.solidMix - 0.72 * f.mycelium.mix);
     if (this.instances && o.showLines) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.instances);
+
+    // 3b. mycelium (depth-tested so ridges hide it; ADDED so dense growth builds up to white)
+    const m = f.mycelium;
+    if (this.mycInstances && m.mix > 0.001 && m.reach > 0) {
+      gl.blendEquation(gl.FUNC_ADD);
+      gl.useProgram(this.mycProg);
+      gl.bindVertexArray(this.mycVao);
+      setShared(this.M);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
+      gl.uniform1i(this.M.HT, 1);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform2f(this.M.res, cw, ch);
+      gl.uniform1f(this.M.lw, o.lineWidth);
+      gl.uniform1f(this.M.reach, m.reach);
+      gl.uniform1f(this.M.mpulse, m.pulse);
+      gl.uniform1f(this.M.mfront, m.front);
+      gl.uniform1f(this.M.mtips, m.tips);
+      gl.uniform1f(this.M.mseed, m.seed);
+      gl.uniform1f(this.M.mmix, m.mix);
+      gl.uniform1f(this.M.mtint, MYCELIUM_TINT[LOOK_INDEX[o.look]] ?? 0.3);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mycInstances);
+    }
 
     // 4. finish to the canvas
     gl.disable(gl.DEPTH_TEST);

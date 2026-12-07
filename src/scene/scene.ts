@@ -17,6 +17,7 @@ import { ContourTracer, findSummit } from '../terrain/contours';
 import { fineOf, geoOf, stepFor, type Geo, type TerrainLibrary, type VolcanoMeta } from '../terrain/terrain';
 import type { FrameState } from './frame';
 import { CameraDirector } from './director';
+import { growMycelium, hashKey, type MyceliumNet } from '../terrain/mycelium';
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const approach = (v: number, target: number, maxStep: number) =>
@@ -108,6 +109,19 @@ export class Scene {
   private readonly areaU = new Float32Array(24);
   private readonly specU = new Float32Array(24);
 
+  // mycelium ("Draw as: Mycelium"): one network per volcano, grown once and cached
+  private readonly nets = new Map<string, MyceliumNet>();
+  /** the network on screen (the renderer re-uploads when the version bumps) */
+  mycelium: MyceliumNet | null = null;
+  myceliumVersion = 0;
+  private mycKey = '';
+  private mycMix: number;
+  private mycReach = 0;
+  private mycPulse = 0;
+  private mycFront = 0;
+  private mycTips = 0;
+  private mycSeed = 0;
+
   // eased view state
   private viewMix: number;
   private solidMix: number;
@@ -120,6 +134,7 @@ export class Scene {
   ) {
     this.viewMix = settings.view === '3d' ? 1 : 0;
     this.solidMix = settings.drawAs === 'solid' ? 1 : 0;
+    this.mycMix = settings.drawAs === 'mycelium' ? 1 : 0;
     this.post = postLookOf(LOOKS[settings.look]);
     if (opts.reducedMotion) {
       this.revealed = true;
@@ -262,6 +277,71 @@ export class Scene {
    * @param paused  freeze the picture (effects still fade, view transitions still ease)
    * @param audio   this frame's sound features (not re-analysed while paused)
    */
+  /** the network for a volcano: grown on first use (a few hundred ms at most), then cached */
+  private netFor(key: string): MyceliumNet | null {
+    let net = this.nets.get(key);
+    if (!net) {
+      const field = this.lib.get(key);
+      if (!field) return null;
+      net = growMycelium(field, this.W, this.H, hashKey(key));
+      this.nets.set(key, net);
+    }
+    return net;
+  }
+
+  /**
+   * Mycelium growth, driven by the sound ("both": reach AND weight):
+   *  - loudness sets how far the growth front wants to be; it grows at a living pace and withers back slowly
+   *  - kicks and bass send a nutrient pulse outward from the origins that swells the strands it passes
+   *  - hi-hats make the growing tips glint; a drop is a burst of growth
+   *  - no sound: it grows over 25 s, then breathes gently
+   *  - a new volcano: the old network withers back, then the new one grows from the ground up
+   */
+  private stepMycelium(dt: number, sound: boolean, audio: AudioFeatures, drop: boolean): void {
+    if (this.mycMix <= 0 && this.settings.drawAs !== 'mycelium') return;
+    const want = this.current.key;
+    if (this.mycKey !== want) {
+      this.mycReach = Math.max(0, this.mycReach - dt / 700);
+      if (this.mycReach <= 0 || !this.mycelium) {
+        const net = this.netFor(want);
+        if (net) {
+          this.mycelium = net;
+          this.mycKey = want;
+          this.myceliumVersion++;
+          this.mycReach = this.opts.reducedMotion ? 1 : 0;
+        }
+      }
+    } else if (!this.opts.reducedMotion) {
+      let target: number;
+      if (sound) target = 0.1 + 0.9 * Math.pow(Math.max(0, audio.level), 0.8);
+      else {
+        const t = (this.clock - this.arrivedAt) / 25000;
+        target = t < 1 ? t : 0.88 + 0.12 * Math.sin(this.clock / 4000);
+      }
+      const rate = target > this.mycReach ? dt / 2500 : dt / 6000;
+      this.mycReach += Math.sign(target - this.mycReach) * Math.min(Math.abs(target - this.mycReach), rate);
+    }
+    if (drop) {
+      this.mycReach = Math.min(1, this.mycReach + 0.3);
+      this.mycPulse = 1.5;
+      this.mycFront = 0;
+    }
+    if (sound && dt > 0) {
+      if (audio.hits.some(b => b === 'kick' || b === 'bass')) {
+        this.mycPulse = Math.max(this.mycPulse, 1);
+        this.mycFront = 0;
+      }
+      if (audio.hits.includes('hats')) {
+        this.mycTips = 1;
+        this.mycSeed = this.rand() * 100;
+      }
+    }
+    const decay = (x: number) => Math.pow(x, dt / 16.7);
+    this.mycPulse *= decay(0.955);
+    this.mycTips *= decay(0.8);
+    this.mycFront += (dt / 1500) * Math.max(this.mycReach, 0.2);
+  }
+
   step(rdt: number, paused: boolean, audio: AudioFeatures): StepResult {
     const S = this.settings;
     rdt = Math.min(100, rdt);
@@ -272,6 +352,7 @@ export class Scene {
     // view transitions: 3D <-> flat (1.4 s), lines <-> solid (0.7 s), look post values (250 ms)
     this.viewMix = approach(this.viewMix, S.view === '3d' ? 1 : 0, rdt / 1400);
     this.solidMix = approach(this.solidMix, S.drawAs === 'solid' ? 1 : 0, rdt / 700);
+    this.mycMix = approach(this.mycMix, S.drawAs === 'mycelium' ? 1 : 0, rdt / 900);
     {
       const T = LOOKS[S.look],
         k = Math.min(1, rdt / 250),
@@ -425,6 +506,8 @@ export class Scene {
           ? S.ghostLines * 0.35
           : S.ghostLines;
 
+    this.stepMycelium(dt, sound, audio, events.drop);
+
     // music-driven camera: phrases of kicks glide to the next shot, drops cut
     const cameraPose =
       S.camera === 'music' && !this.opts.reducedMotion
@@ -458,6 +541,14 @@ export class Scene {
         heightScale,
         cameraPush: S.cameraPush * 0.12 * this.push,
         camera: cameraPose,
+        mycelium: {
+          mix: this.mycMix,
+          reach: this.mycReach,
+          pulse: Math.min(1.5, this.mycPulse),
+          front: this.mycFront,
+          tips: this.mycTips,
+          seed: this.mycSeed,
+        },
         timeSec: this.clock / 1000,
         viewMix: this.viewMix,
         solidMix: this.solidMix,

@@ -68,7 +68,7 @@ export interface Settings {
   customHighHz: number;
 
   // ---- look
-  drawAs: 'lines' | 'solid';
+  drawAs: 'lines' | 'solid' | 'mycelium';
   look: LookId;
   edgeFade: number;
   distanceHaze: number;
@@ -217,7 +217,7 @@ export function normalize(partial: Partial<Settings>): Settings {
     reactions: { ...DEFAULT_SETTINGS.reactions, ...(partial.reactions || {}) },
     version: SETTINGS_VERSION,
   };
-  if (s.drawAs !== 'lines' && s.drawAs !== 'solid') s.drawAs = 'lines'; // 'ash' was removed
+  if (s.drawAs !== 'lines' && s.drawAs !== 'solid' && s.drawAs !== 'mycelium') s.drawAs = 'lines'; // 'ash' was removed
   if (!isLookId(s.look)) s.look = DEFAULT_SETTINGS.look;
   if (s.camera !== 'music' && s.camera !== 'classic') s.camera = DEFAULT_SETTINGS.camera;
   if (s.view !== '3d' && s.view !== 'flat') s.view = '3d';
