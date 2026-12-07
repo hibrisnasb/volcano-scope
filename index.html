@@ -484,6 +484,11 @@ var BAND_ORDER = [
 ];
 /** flux history per band (~0.75 s at 60 fps) */
 var HISTORY = 45;
+/**
+* Mean linear magnitude below which a band counts as silent (about -74 dB): onsets need more than this, and the drop
+* detector's kick reference warms up quickly until it gets above it.
+*/
+var SILENT_ENERGY = 2e-4;
 var SoundAnalyser = class {
 	features = {
 		active: false,
@@ -506,7 +511,7 @@ var SoundAnalyser = class {
 	constructor() {
 		for (const b of BAND_ORDER) this.bands[b] = {
 			last: -1e9,
-			level: 0,
+			energy: 0,
 			history: new Float32Array(HISTORY),
 			head: 0
 		};
@@ -559,13 +564,13 @@ var SoundAnalyser = class {
 			for (let j = 0; j < HISTORY; j++) sd += (d.history[j] - mu) ** 2;
 			sd = Math.sqrt(sd / HISTORY);
 			const gap = band === "hats" ? Math.max(80, s.minBeatGapMs * .5) : s.minBeatGapMs;
-			if (flux > mu + k * sd && flux > mu * 1.3 && energy > 2e-4 && now - d.last > gap) {
+			if (flux > mu + k * sd && flux > mu * 1.3 && energy > SILENT_ENERGY && now - d.last > gap) {
 				F.hits.push(band);
 				d.last = now;
 			}
 			d.history[d.head] = flux;
 			d.head = (d.head + 1) % HISTORY;
-			d.level = clamp01((20 * Math.log10(energy + 1e-9) + 80) / 60) * 255;
+			d.energy = energy;
 		}
 		if (F.hits.includes("kick") && F.hits.includes("bass")) {
 			F.hits.splice(F.hits.indexOf("bass"), 1);
@@ -586,17 +591,18 @@ var SoundAnalyser = class {
 	/**
 	* Drops: a breakdown (kick well below its long-run level for ~2 s) builds tension; the kick slamming back to
 	* 0.9x its reference after full tension is the drop (at most one per 8 s).
+	* Works on the kick band's linear magnitude: on a dB scale a breakdown over a bass pad never fell below 0.5x.
 	*/
 	watchDrop(now) {
 		const F = this.features;
 		const dt = Math.min(100, now - (this.lastDropT ?? now));
 		this.lastDropT = now;
-		const k = this.bands.kick.level / 255;
+		const k = this.bands.kick.energy;
 		this.fastK += (k - this.fastK) * (1 - Math.exp(-dt / 300));
-		this.refK += (k - this.refK) * (1 - Math.exp(-dt / (this.refK < .05 ? 1500 : 15e3)));
+		this.refK += (k - this.refK) * (1 - Math.exp(-dt / (this.refK < SILENT_ENERGY ? 1500 : 15e3)));
 		if (this.fastK < this.refK * .5) F.tension = Math.min(1, F.tension + dt / 2200);
 		else if (F.tension < .8) F.tension = Math.max(0, F.tension - dt / 2500);
-		if (F.tension >= .8 && this.fastK > this.refK * .9 && k > .12 && now - this.lastDrop > 8e3) {
+		if (F.tension >= .8 && this.fastK > this.refK * .9 && k > SILENT_ENERGY && now - this.lastDrop > 8e3) {
 			F.tension = 0;
 			this.lastDrop = now;
 			F.drop = true;
@@ -604,6 +610,21 @@ var SoundAnalyser = class {
 	}
 };
 var clamp01 = (x) => Math.max(0, Math.min(1, x));
+/**
+* The score of eighth note `n` (from 0): kick on every beat except the last half of every 4th bar and the 4-bar
+* breakdown that ends each 16-bar phrase (the drop is the kick returning on bar 1 of the next phrase).
+* Pure, so tests can render the same rhythm without Web Audio.
+*/
+function demoStep(n) {
+	const bar = Math.floor(n / 8), inBar = n % 8, phrase = bar % 16, breakdown = phrase >= 12;
+	const swell = .5 - .5 * Math.cos(n / 8 / 4 * Math.PI);
+	return {
+		kick: n % 2 === 0 && !breakdown && !(bar % 4 === 3 && inBar >= 4),
+		hatGain: breakdown ? .06 + .3 * ((phrase - 12) * 8 + inBar) / 32 : n % 2 ? .18 : .08,
+		padGain: .15 + .85 * swell,
+		breakdown
+	};
+}
 var DemoRhythm = class {
 	ctx;
 	out;
@@ -649,9 +670,8 @@ var DemoRhythm = class {
 	scheduleUntil(until) {
 		const ctx = this.ctx, eighth = 60 / 112 / 2;
 		while (this.next < until) {
-			const t = this.next, n = this.n;
-			const bar = Math.floor(n / 8), inBar = n % 8, phrase = bar % 16, breakdown = phrase >= 12;
-			if (n % 2 === 0 && !breakdown && !(bar % 4 === 3 && inBar >= 4)) {
+			const t = this.next, step = demoStep(this.n);
+			if (step.kick) {
 				const o = ctx.createOscillator(), g = ctx.createGain();
 				o.frequency.setValueAtTime(130, t);
 				o.frequency.exponentialRampToValueAtTime(42, t + .18);
@@ -665,11 +685,10 @@ var DemoRhythm = class {
 			hp.type = "highpass";
 			hp.frequency.value = 7e3;
 			h.buffer = this.noise;
-			hg.gain.value = breakdown ? .06 + .3 * ((phrase - 12) * 8 + inBar) / 32 : n % 2 ? .18 : .08;
+			hg.gain.value = step.hatGain;
 			h.connect(hp).connect(hg).connect(this.out);
 			h.start(t);
-			const swell = .5 - .5 * Math.cos(n / 8 / 4 * Math.PI);
-			this.pad.gain.setTargetAtTime(.15 + .85 * swell, t, .4);
+			this.pad.gain.setTargetAtTime(step.padGain, t, .4);
 			this.next += eighth;
 			this.n++;
 		}
@@ -1097,7 +1116,7 @@ function normalize$1(partial) {
 		},
 		version: 4
 	};
-	if (s.drawAs !== "lines" && s.drawAs !== "solid") s.drawAs = "lines";
+	if (s.drawAs !== "lines" && s.drawAs !== "solid" && s.drawAs !== "mycelium") s.drawAs = "lines";
 	if (!isLookId(s.look)) s.look = DEFAULT_SETTINGS.look;
 	if (s.camera !== "music" && s.camera !== "classic") s.camera = DEFAULT_SETTINGS.camera;
 	if (s.view !== "3d" && s.view !== "flat") s.view = "3d";
@@ -1238,6 +1257,156 @@ function findSummit(field, w) {
 	}
 	return [best % w, best / w | 0];
 }
+/** small fast seeded PRNG (mulberry32) */
+function prng(seed) {
+	let a = seed >>> 0;
+	return () => {
+		a = a + 0x6d2b79f5 >>> 0;
+		let t = a;
+		t = Math.imul(t ^ t >>> 15, t | 1);
+		t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+		return ((t ^ t >>> 14) >>> 0) / 4294967296;
+	};
+}
+/** a stable number from a string (the volcano key), to seed its network */
+function hashKey(key) {
+	let h = 0x811c9dc5;
+	for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+	return h >>> 0;
+}
+function growMycelium(field, W, H, seed, o = {}) {
+	const seeds = o.seeds ?? 8, spokes = o.spokes ?? 10, stepLen = o.stepLen ?? 1.3, branchRate = o.branchRate ?? .14, maxSegments = o.maxSegments ?? 15e4;
+	const rnd = prng(seed);
+	const gauss = () => (rnd() + rnd() + rnd() - 1.5) * 1.15;
+	let lo = 1e400, hi = -1e400;
+	for (let i = 0; i < field.length; i++) {
+		lo = Math.min(lo, field[i]);
+		hi = Math.max(hi, field[i]);
+	}
+	const span = Math.max(1, hi - lo);
+	const at = (x, y) => field[Math.min(H - 1, Math.max(0, y | 0)) * W + Math.min(W - 1, Math.max(0, x | 0))];
+	let sx = 0, sy = 0;
+	for (let i = 0, best = -1e400; i < field.length; i++) if (field[i] > best) {
+		best = field[i];
+		sx = i % W;
+		sy = i / W | 0;
+	}
+	const sectorBest = Array.from({ length: seeds }, () => null);
+	for (let y = 8; y < H - 8; y += 4) for (let x = 8; x < W - 8; x += 4) {
+		const ang = Math.atan2(y - sy, x - sx) + Math.PI, k = Math.min(seeds - 1, Math.floor(ang / (Math.PI * 2) * seeds)), h = field[y * W + x], b = sectorBest[k];
+		if (!b || h < b[0]) sectorBest[k] = [
+			h,
+			x,
+			y
+		];
+	}
+	const origins = [];
+	for (const b of sectorBest) if (b && (b[0] - lo) / span < .5) origins.push([b[1], b[2]]);
+	if (!origins.length) origins.push([W >> 1, H >> 1]);
+	const occ = new Uint8Array(W * H);
+	const segs = new Float32Array(maxSegments * 8);
+	const parent = new Int32Array(maxSegments);
+	const step = new Float32Array(maxSegments);
+	const heightRel = new Float32Array(maxSegments);
+	let n = 0;
+	let tips = [];
+	for (const [ox, oy] of origins) {
+		const a0 = rnd() * Math.PI * 2;
+		for (let s = 0; s < spokes; s++) tips.push({
+			x: ox,
+			y: oy,
+			a: a0 + s / spokes * Math.PI * 2 + gauss() * .2,
+			gen: 0,
+			parent: -1,
+			ox,
+			oy
+		});
+	}
+	for (let t = 0; tips.length && n < maxSegments && t < 2e3; t++) {
+		const next = [];
+		for (const tip of tips) {
+			if (n >= maxSegments) break;
+			const gx = at(tip.x + 2, tip.y) - at(tip.x - 2, tip.y), gy = at(tip.x, tip.y + 2) - at(tip.x, tip.y - 2), gl = Math.hypot(gx, gy);
+			let dx = Math.cos(tip.a), dy = Math.sin(tip.a);
+			if (gl > 1e-6) {
+				dx += gx / gl * .12;
+				dy += gy / gl * .12;
+			}
+			const rx = tip.x - tip.ox, ry = tip.y - tip.oy, rl = Math.hypot(rx, ry);
+			if (rl > 1e-6) {
+				dx += rx / rl * .35;
+				dy += ry / rl * .35;
+			}
+			const a = Math.atan2(dy, dx) + gauss() * .14;
+			const nx = tip.x + Math.cos(a) * stepLen, ny = tip.y + Math.sin(a) * stepLen;
+			if (nx < 1 || ny < 1 || nx > W - 2 || ny > H - 2) continue;
+			const cell = (ny | 0) * W + (nx | 0);
+			const crowded = occ[cell] >= 2 && tip.gen > 0;
+			const q = n * 8;
+			segs[q] = tip.x;
+			segs[q + 1] = tip.y;
+			segs[q + 2] = nx;
+			segs[q + 3] = ny;
+			segs[q + 6] = tip.gen;
+			segs[q + 7] = rnd();
+			parent[n] = tip.parent;
+			step[n] = t;
+			heightRel[n] = (at(nx, ny) - lo) / span;
+			if (occ[cell] < 255) occ[cell]++;
+			const id = n++;
+			if (crowded && rnd() > .08) continue;
+			if (tip.gen > 7 && rnd() < .015 * (tip.gen - 7)) continue;
+			next.push({
+				...tip,
+				x: nx,
+				y: ny,
+				a,
+				parent: id
+			});
+			const room = Math.max(0, 1 - tips.length / 5e3);
+			if (rnd() < branchRate * room * (tip.gen < 2 ? .6 : 1)) {
+				const side = rnd() < .5 ? -1 : 1;
+				next.push({
+					...tip,
+					x: nx,
+					y: ny,
+					a: a + side * (.35 + rnd() * .45),
+					gen: tip.gen + 1,
+					parent: id
+				});
+			}
+		}
+		tips = next;
+	}
+	const children = new Uint16Array(n);
+	for (let i = 0; i < n; i++) if (parent[i] >= 0) children[parent[i]]++;
+	const tipsFed = new Float32Array(n);
+	for (let i = n - 1; i >= 0; i--) {
+		if (children[i] === 0) tipsFed[i] += 1;
+		if (parent[i] >= 0) tipsFed[parent[i]] += tipsFed[i];
+	}
+	let maxTips = 1;
+	for (let i = 0; i < n; i++) maxTips = Math.max(maxTips, tipsFed[i]);
+	const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => step[a] - step[b]);
+	const rank = new Float32Array(n);
+	order.forEach((id, r) => rank[id] = r / Math.max(1, n - 1));
+	for (let i = 0; i < n; i++) {
+		const q = i * 8;
+		segs[q + 4] = Math.min(1, .7 * rank[i] + .3 * heightRel[i]);
+		segs[q + 5] = Math.sqrt(tipsFed[i] / maxTips);
+	}
+	for (let i = 0; i < n; i++) {
+		const p = parent[i];
+		if (p >= 0) {
+			const q = i * 8 + 4;
+			segs[q] = Math.max(segs[q], segs[p * 8 + 4] + 1e-5);
+		}
+	}
+	return {
+		segments: segs.subarray(0, n * 8),
+		count: n
+	};
+}
 // src/render/math.ts
 function multiply(a, b) {
 	const o = /* @__PURE__ */ new Float32Array(16);
@@ -1361,6 +1530,8 @@ var ground_vert_default = "#version 300 es\n// Ground: a copy of the terrain dra
 var lines_frag_default = "#version 300 es\nprecision mediump float;\nin vec3 vCol;\nin float vA, vEdge, vHalf;\nout vec4 o;\nvoid main() {\n  float aa = clamp(vHalf + 0.5 - abs(vEdge), 0., 1.); // 1 px anti-aliased edge\n  o = vec4(vCol * vA * aa, 1.);\n}\n";
 // src/render/shaders/lines.vert.glsl?raw
 var lines_vert_default = "#version 300 es\n// Lines: one instanced quad per contour segment, widened in screen space.\nin vec2 corner; // quad corner: x 0..1 along the segment, y -1..1 across it\nin vec4 seg;    // segment ends (grid cells)\nin float z;     // level (m)\nuniform vec2 res;\nuniform float lw; // line width (px)\nout vec3 vCol;\nout float vA, vEdge, vHalf;\n#include <common>\n#include <shade>\nvoid main() {\n  vec4 c0 = VP * vec4(world(seg.xy, z), 1.), c1 = VP * vec4(world(seg.zw, z), 1.);\n  vec2 h = res * 0.5, s0 = c0.xy / c0.w * h, s1 = c1.xy / c1.w * h, d = s1 - s0;\n  float L = length(d);\n  d = L > 1e-4 ? d / L : vec2(1., 0.);\n  vec2 n = vec2(-d.y, d.x);\n  bool major = abs(mod(z + 0.5, 200.) - 0.5) < 1.; // every 200 m line is drawn thicker\n  float w = (major ? 1.6 : 0.9) * lw;\n  vHalf = w * 0.5;\n  float e = corner.y * (vHalf + 1.);\n  vEdge = e;\n  vec4 c = mix(c0, c1, corner.x);\n  c.xy += (d * (corner.x * 2. - 1.) * vHalf + n * e) / h * c.w;\n  gl_Position = c;\n  float wm;\n  vA = shade(z, (seg.xy + seg.zw) * 0.5, vCol, wm) * haze(c.w);\n}\n";
+// src/render/shaders/mycelium.vert.glsl?raw
+var mycelium_vert_default = "#version 300 es\n// Mycelium: one instanced quad per hypha segment, lying on the terrain surface, widened in screen space.\n// Strands appear as the growth front (`reach`) passes their birth time and EXTEND from their base (tip growth).\n// Main cords are thick, tips fine; a nutrient pulse travels outward and swells the strands it passes;\n// growing tips glint on hi-hats. Drawn additively, so dense areas glow white like a culture in a dish.\nin vec2 corner; // quad corner: x 0..1 along the segment, y -1..1 across it\nin vec4 seg;    // segment ends (grid cells)\nin vec4 info;   // birth 0..1, thick 0..1, branch generation, random 0..1\nuniform vec2 res;\nuniform float lw;                 // base line width (px)\nuniform highp sampler2D HT;       // terrain heights (m), one texel per grid cell\nuniform float reach;              // growth front, in birth units\nuniform float mpulse, mfront;     // nutrient pulse strength, and where it is (birth units)\nuniform float mtips, mseed;       // tip glint strength and pattern\nuniform float mmix, mtint;        // layer opacity; how much the look's colour tints the strands\nout vec3 vCol;\nout float vA, vEdge, vHalf;\n#include <common>\n#include <shade>\n\n// bilinear height at a grid position (the texture is not filterable, so blend four texels)\nfloat hAt(vec2 g) {\n  vec2 size = vec2(textureSize(HT, 0));\n  g = clamp(g, vec2(0.), size - 1.001);\n  ivec2 i = ivec2(floor(g));\n  vec2 f = fract(g);\n  float a = texelFetch(HT, i, 0).r, b = texelFetch(HT, i + ivec2(1, 0), 0).r;\n  float c = texelFetch(HT, i + ivec2(0, 1), 0).r, d = texelFetch(HT, i + ivec2(1, 1), 0).r;\n  return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);\n}\n\nvoid main() {\n  float birth = info.x, thick = info.y, rnd = info.w;\n  // tip growth: a segment grows out from its base over a short span of reach\n  float grow = clamp((reach - birth) / 0.012, 0., 1.);\n  if (grow <= 0. || mmix <= 0.001) {\n    gl_Position = vec4(2., 2., 2., 1.); // not grown yet: off screen\n    vCol = vec3(0.);\n    vA = 0.;\n    vEdge = 0.;\n    vHalf = 1.;\n    return;\n  }\n  vec2 g0 = seg.xy, g1 = mix(seg.xy, seg.zw, grow);\n  float lift = 12.; // metres above the surface, so the strands lie on it rather than in it\n  vec4 c0 = VP * vec4(world(g0, hAt(g0) + lift), 1.), c1 = VP * vec4(world(g1, hAt(g1) + lift), 1.);\n  vec2 h = res * 0.5, s0 = c0.xy / c0.w * h, s1 = c1.xy / c1.w * h, d = s1 - s0;\n  float L = length(d);\n  d = L > 1e-4 ? d / L : vec2(1., 0.);\n  vec2 n = vec2(-d.y, d.x);\n\n  // nutrient pulse travelling outward: swells and brightens the strands it passes; main cords swell with each hit\n  float pb = mpulse * exp(-pow((birth - mfront) / 0.07, 2.));\n  float swell = 1. + 1.4 * pb + 0.6 * mpulse * thick;\n  float w = lw * (0.35 + 2.6 * thick) * swell; // pipe model: cords thick, hyphal tips fine\n  vHalf = w * 0.5;\n  float e = corner.y * (vHalf + 1.);\n  vEdge = e;\n  vec4 c = mix(c0, c1, corner.x);\n  c.xy += (d * (corner.x * 2. - 1.) * vHalf + n * e) / h * c.w;\n  gl_Position = c;\n\n  // freshly grown tips are brighter (the active growing edge), and glint on hi-hats\n  float nearFront = 1. - smoothstep(0., 0.08, reach - birth);\n  float glint = mtips * step(0.88, fract(rnd * 37.1 + mseed)) * nearFront;\n  float bright = (0.28 + 0.72 * sqrt(thick)) * (0.75 + 0.5 * nearFront) + 0.9 * pb + glint;\n  float hh = hAt(g1);\n  vCol = mix(vec3(0.97, 0.94, 0.88), baseCol(hh), mtint); // cream-white hyphae, tinted by the look\n  vA = bright * 0.85 * mmix * edgeF(g1) * haze(c.w);\n}\n";
 // src/render/shaders/post.frag.glsl?raw
 var post_frag_default = "#version 300 es\n// Finishing pass: glow from the scene's mip levels, soft focus, lifted blacks, grain, vignette.\nprecision highp float;\nin vec2 uv;\nout vec4 o;\nuniform sampler2D S;\nuniform vec2 res;\nuniform float time, glow, grain, soft, lift, vig;\nuniform vec3 bgA, bgB, halo;\n// resScale: output width / 2560. Shifts the blur mip levels and grain size so a 4K export looks like the live view\n// (1 in the live view, where the canvas is at most 2560 px wide).\nuniform float resScale;\nfloat hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }\nvoid main() {\n  float lb = log2(max(resScale, 1e-3));\n  vec3 c = texture(S, uv).rgb, b1 = textureLod(S, uv, 2. + lb).rgb, b2 = textureLod(S, uv, 3.5 + lb).rgb,\n       b3 = textureLod(S, uv, 5. + lb).rgb;\n  c = mix(c, b1 * 1.6, soft * 0.5);\n  float L0 = max(c.r, max(c.g, c.b));\n  c += (b1 * 0.6 + b2 * 0.9 + b3 * 0.8) * glow;\n  // coloured glow around the mountain's shape, not on it\n  c += halo * dot(b3 * 1.2 + textureLod(S, uv, 6.5 + lb).rgb * 1.6, vec3(0.333)) * (1. - clamp(L0 * 2., 0., 1.));\n  c = c * (1. - lift) + lift;\n  c += mix(bgA, bgB, clamp(uv.x * 0.8 + 0.2 * (1. - uv.y), 0., 1.)) * (1. - clamp(max(c.r, max(c.g, c.b)) * 2.5, 0., 1.));\n  c += (hash(floor(uv * res / max(resScale, 1.)) + fract(time) * vec2(37.1, 91.7)) - 0.5) * grain;\n  float d = length((uv - 0.5) * vec2(1., 0.62));\n  c *= 1. - vig * smoothstep(0.3, 0.75, d);\n  vec3 kn = max(c - 0.75, 0.);\n  c = min(c, 0.75) + kn / (1. + kn * 4.); // soft highlight roll-off instead of clipping\n  o = vec4(c, 1.);\n}\n";
 // src/render/shaders/post.vert.glsl?raw
@@ -1391,13 +1562,18 @@ var SHADERS = {
 	post: {
 		vert: assemble(post_vert_default),
 		frag: assemble(post_frag_default)
+	},
+	mycelium: {
+		vert: assemble(mycelium_vert_default),
+		frag: assemble(lines_frag_default)
 	}
 };
 // src/render/renderer.ts
 /**
-* WebGL2 renderer. Three programs:
+* WebGL2 renderer. Four programs:
 *   ground  the terrain mesh 70 m below the lines (black occluder, or the lit "Solid mountain")
 *   lines   one instanced quad per contour segment, MAX-blended
+*   mycelium one instanced quad per hypha segment lying on the surface, added (dense growth glows white)
 *   post    glow from the scene's mip levels, soft focus, grain, vignette
 * The scene is drawn into an offscreen colour+depth target (so it can be blurred via mipmaps), then finished to the
 * canvas. One Renderer per canvas: the live view and the video exporter each have their own.
@@ -1445,6 +1621,24 @@ var GROUND_UNIFORMS = [
 	"solid",
 	"lstep"
 ];
+var MYCELIUM_UNIFORMS = [
+	...LINE_UNIFORMS,
+	"HT",
+	"reach",
+	"mpulse",
+	"mfront",
+	"mtips",
+	"mseed",
+	"mmix",
+	"mtint"
+];
+/** how much each look tints the cream-white hyphae (height colours stay nearly white, like the references) */
+var MYCELIUM_TINT = [
+	.12,
+	.5,
+	.55,
+	.6
+];
 var POST_UNIFORMS = [
 	"S",
 	"res",
@@ -1472,6 +1666,14 @@ var Renderer = class {
 	lineProg;
 	groundProg;
 	postProg;
+	mycProg;
+	M = {};
+	mycVao;
+	mycBuf;
+	mycCapacity = 0;
+	mycInstances = 0;
+	/** terrain heights as a texture, so mycelium strands can sit on the (possibly morphing) surface */
+	heightTex;
 	U = {};
 	G = {};
 	Q = {};
@@ -1523,7 +1725,12 @@ var Renderer = class {
 		this.lineProg = this.link(SHADERS.lines.vert, SHADERS.lines.frag, LINE_UNIFORMS, this.U);
 		this.groundProg = this.link(SHADERS.ground.vert, SHADERS.ground.frag, GROUND_UNIFORMS, this.G);
 		this.postProg = this.link(SHADERS.post.vert, SHADERS.post.frag, POST_UNIFORMS, this.Q);
-		for (const [prog, u] of [[this.lineProg, this.U], [this.groundProg, this.G]]) {
+		this.mycProg = this.link(SHADERS.mycelium.vert, SHADERS.mycelium.frag, MYCELIUM_UNIFORMS, this.M);
+		for (const [prog, u] of [
+			[this.lineProg, this.U],
+			[this.groundProg, this.G],
+			[this.mycProg, this.M]
+		]) {
 			gl.useProgram(prog);
 			gl.uniform3fv(u.C, PALETTE_COLOURS);
 			gl.uniform1fv(u.Hs, PALETTE_HEIGHTS);
@@ -1593,6 +1800,30 @@ var Renderer = class {
 		gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, indexBuf);
 		gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
 		this.indexCount = q;
+		this.mycVao = gl.createVertexArray();
+		gl.bindVertexArray(this.mycVao);
+		gl.bindBuffer(gl.ARRAY_BUFFER, cornerBuf);
+		loc = gl.getAttribLocation(this.mycProg, "corner");
+		gl.enableVertexAttribArray(loc);
+		gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+		this.mycBuf = gl.createBuffer();
+		gl.bindBuffer(gl.ARRAY_BUFFER, this.mycBuf);
+		const mStride = 32;
+		loc = gl.getAttribLocation(this.mycProg, "seg");
+		gl.enableVertexAttribArray(loc);
+		gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, mStride, 0);
+		gl.vertexAttribDivisor(loc, 1);
+		loc = gl.getAttribLocation(this.mycProg, "info");
+		gl.enableVertexAttribArray(loc);
+		gl.vertexAttribPointer(loc, 4, gl.FLOAT, false, mStride, 16);
+		gl.vertexAttribDivisor(loc, 1);
+		this.heightTex = gl.createTexture();
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
+		gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32F, W, H);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+		gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+		gl.activeTexture(gl.TEXTURE0);
 		this.postVao = gl.createVertexArray();
 		gl.bindVertexArray(null);
 	}
@@ -1608,6 +1839,21 @@ var Renderer = class {
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, segments, 0, n);
 		gl.bindBuffer(gl.ARRAY_BUFFER, this.heightBuf);
 		gl.bufferSubData(gl.ARRAY_BUFFER, 0, heights);
+		gl.activeTexture(gl.TEXTURE1);
+		gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
+		gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, this.gridW, this.gridH, gl.RED, gl.FLOAT, heights);
+		gl.activeTexture(gl.TEXTURE0);
+	}
+	/** Upload a mycelium network (once per volcano). */
+	uploadMycelium(net) {
+		const gl = this.gl, n = net.count * 8;
+		this.mycInstances = net.count;
+		gl.bindBuffer(gl.ARRAY_BUFFER, this.mycBuf);
+		if (n > this.mycCapacity) {
+			this.mycCapacity = Math.ceil(n * 1.2);
+			gl.bufferData(gl.ARRAY_BUFFER, this.mycCapacity * 4, gl.DYNAMIC_DRAW);
+		}
+		gl.bufferSubData(gl.ARRAY_BUFFER, 0, net.segments, 0, n);
 	}
 	/** Size the drawing buffer. The picture is always 16:9. */
 	setSize(width) {
@@ -1716,8 +1962,29 @@ var Renderer = class {
 		setShared(this.U);
 		gl.uniform2f(this.U.res, cw, ch);
 		gl.uniform1f(this.U.lw, o.lineWidth);
-		gl.uniform1f(this.U.amp, 1 - .25 * f.solidMix);
+		gl.uniform1f(this.U.amp, 1 - .25 * f.solidMix - .72 * f.mycelium.mix);
 		if (this.instances && o.showLines) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.instances);
+		const m = f.mycelium;
+		if (this.mycInstances && m.mix > .001 && m.reach > 0) {
+			gl.blendEquation(gl.FUNC_ADD);
+			gl.useProgram(this.mycProg);
+			gl.bindVertexArray(this.mycVao);
+			setShared(this.M);
+			gl.activeTexture(gl.TEXTURE1);
+			gl.bindTexture(gl.TEXTURE_2D, this.heightTex);
+			gl.uniform1i(this.M.HT, 1);
+			gl.activeTexture(gl.TEXTURE0);
+			gl.uniform2f(this.M.res, cw, ch);
+			gl.uniform1f(this.M.lw, o.lineWidth);
+			gl.uniform1f(this.M.reach, m.reach);
+			gl.uniform1f(this.M.mpulse, m.pulse);
+			gl.uniform1f(this.M.mfront, m.front);
+			gl.uniform1f(this.M.mtips, m.tips);
+			gl.uniform1f(this.M.mseed, m.seed);
+			gl.uniform1f(this.M.mmix, m.mix);
+			gl.uniform1f(this.M.mtint, MYCELIUM_TINT[LOOK_INDEX[o.look]] ?? .3);
+			gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, this.mycInstances);
+		}
 		gl.disable(gl.DEPTH_TEST);
 		gl.disable(gl.BLEND);
 		gl.bindTexture(gl.TEXTURE_2D, this.fboTex);
@@ -2000,6 +2267,17 @@ var Scene = class {
 	waveU = /* @__PURE__ */ new Float32Array(16);
 	areaU = /* @__PURE__ */ new Float32Array(24);
 	specU = /* @__PURE__ */ new Float32Array(24);
+	nets = /* @__PURE__ */ new Map();
+	/** the network on screen (the renderer re-uploads when the version bumps) */
+	mycelium = null;
+	myceliumVersion = 0;
+	mycKey = "";
+	mycMix;
+	mycReach = 0;
+	mycPulse = 0;
+	mycFront = 0;
+	mycTips = 0;
+	mycSeed = 0;
 	viewMix;
 	solidMix;
 	post;
@@ -2009,6 +2287,7 @@ var Scene = class {
 		this.opts = opts;
 		this.viewMix = settings.view === "3d" ? 1 : 0;
 		this.solidMix = settings.drawAs === "solid" ? 1 : 0;
+		this.mycMix = settings.drawAs === "mycelium" ? 1 : 0;
 		this.post = postLookOf(LOOKS[settings.look]);
 		if (opts.reducedMotion) {
 			this.revealed = true;
@@ -2147,6 +2426,69 @@ var Scene = class {
 	* @param paused  freeze the picture (effects still fade, view transitions still ease)
 	* @param audio   this frame's sound features (not re-analysed while paused)
 	*/
+	/** the network for a volcano: grown on first use (a few hundred ms at most), then cached */
+	netFor(key) {
+		let net = this.nets.get(key);
+		if (!net) {
+			const field = this.lib.get(key);
+			if (!field) return null;
+			net = growMycelium(field, this.W, this.H, hashKey(key));
+			this.nets.set(key, net);
+		}
+		return net;
+	}
+	/**
+	* Mycelium growth, driven by the sound ("both": reach AND weight):
+	*  - loudness sets how far the growth front wants to be; it grows at a living pace and withers back slowly
+	*  - kicks and bass send a nutrient pulse outward from the origins that swells the strands it passes
+	*  - hi-hats make the growing tips glint; a drop is a burst of growth
+	*  - no sound: it grows over 25 s, then breathes gently
+	*  - a new volcano: the old network withers back, then the new one grows from the ground up
+	*/
+	stepMycelium(dt, sound, audio, drop) {
+		if (this.mycMix <= 0 && this.settings.drawAs !== "mycelium") return;
+		const want = this.current.key;
+		if (this.mycKey !== want) {
+			this.mycReach = Math.max(0, this.mycReach - dt / 700);
+			if (this.mycReach <= 0 || !this.mycelium) {
+				const net = this.netFor(want);
+				if (net) {
+					this.mycelium = net;
+					this.mycKey = want;
+					this.myceliumVersion++;
+					this.mycReach = this.opts.reducedMotion ? 1 : 0;
+				}
+			}
+		} else if (!this.opts.reducedMotion) {
+			let target;
+			if (sound) target = .1 + .9 * Math.pow(Math.max(0, audio.level), .8);
+			else {
+				const t = (this.clock - this.arrivedAt) / 25e3;
+				target = t < 1 ? t : .88 + .12 * Math.sin(this.clock / 4e3);
+			}
+			const rate = target > this.mycReach ? dt / 2500 : dt / 6e3;
+			this.mycReach += Math.sign(target - this.mycReach) * Math.min(Math.abs(target - this.mycReach), rate);
+		}
+		if (drop) {
+			this.mycReach = Math.min(1, this.mycReach + .3);
+			this.mycPulse = 1.5;
+			this.mycFront = 0;
+		}
+		if (sound && dt > 0) {
+			if (audio.hits.some((b) => b === "kick" || b === "bass")) {
+				this.mycPulse = Math.max(this.mycPulse, 1);
+				this.mycFront = 0;
+			}
+			if (audio.hits.includes("hats")) {
+				this.mycTips = 1;
+				this.mycSeed = this.rand() * 100;
+			}
+		}
+		const decay = (x) => Math.pow(x, dt / 16.7);
+		this.mycPulse *= decay(.955);
+		this.mycTips *= decay(.8);
+		this.mycFront += dt / 1500 * Math.max(this.mycReach, .2);
+	}
 	step(rdt, paused, audio) {
 		const S = this.settings;
 		rdt = Math.min(100, rdt);
@@ -2158,6 +2500,7 @@ var Scene = class {
 		};
 		this.viewMix = approach(this.viewMix, S.view === "3d" ? 1 : 0, rdt / 1400);
 		this.solidMix = approach(this.solidMix, S.drawAs === "solid" ? 1 : 0, rdt / 700);
+		this.mycMix = approach(this.mycMix, S.drawAs === "mycelium" ? 1 : 0, rdt / 900);
 		{
 			const T = LOOKS[S.look], k = Math.min(1, rdt / 250), P = this.post;
 			P.soft += (T.soft - P.soft) * k;
@@ -2271,6 +2614,7 @@ var Scene = class {
 		for (let i = 0; i < 24; i++) this.specU[i] = sound ? audio.spectrum[i] : 0;
 		if (S.autoAdvanceSec > 0 && !this.morph && this.clock - this.arrivedAt > S.autoAdvanceSec * 1e3 && (sound || P >= top - 40)) this.goTo(this.index + 1);
 		const ghost = !this.revealed || onlyHits || sound && mode !== "level" && mode !== "frag" || sound && S.linesAbove === "hide" ? 0 : sound ? S.ghostLines * .35 : S.ghostLines;
+		this.stepMycelium(dt, sound, audio, events.drop);
 		const cameraPose = S.camera === "music" && !this.opts.reducedMotion ? this.director.step(dt, {
 			energy: sound ? audio.level : .35,
 			beat: !paused && sound && audio.hits.includes("kick"),
@@ -2299,6 +2643,14 @@ var Scene = class {
 				heightScale,
 				cameraPush: S.cameraPush * .12 * this.push,
 				camera: cameraPose,
+				mycelium: {
+					mix: this.mycMix,
+					reach: this.mycReach,
+					pulse: Math.min(1.5, this.mycPulse),
+					front: this.mycFront,
+					tips: this.mycTips,
+					seed: this.mycSeed
+				},
 				timeSec: this.clock / 1e3,
 				viewMix: this.viewMix,
 				solidMix: this.solidMix,
@@ -2335,6 +2687,7 @@ var App = class {
 	ui;
 	lineWidth = 1;
 	uploaded = -1;
+	uploadedMycelium = -1;
 	last = 0;
 	constructor(canvas, stage, audioEl, dataBaseUrl) {
 		this.canvas = canvas;
@@ -2412,6 +2765,10 @@ var App = class {
 			if (this.scene.contourVersion !== this.uploaded) {
 				this.renderer.upload(this.scene.tracer.segments, this.scene.tracer.count, this.scene.heights);
 				this.uploaded = this.scene.contourVersion;
+			}
+			if (this.scene.mycelium && this.scene.myceliumVersion !== this.uploadedMycelium) {
+				this.renderer.uploadMycelium(this.scene.mycelium);
+				this.uploadedMycelium = this.scene.myceliumVersion;
 			}
 			this.renderer.render(step.frame, this.renderOptions());
 		}
@@ -14767,7 +15124,7 @@ async function exportVideo(o) {
 	if (audio) output.addAudioTrack(audio);
 	await output.start();
 	const t0 = performance.now();
-	let audioSec = 0, uploaded = -1;
+	let audioSec = 0, uploaded = -1, uploadedMycelium = -1;
 	try {
 		for (let i = 0; i < frames; i++) {
 			checkAbort();
@@ -14781,6 +15138,10 @@ async function exportVideo(o) {
 			if (scene.contourVersion !== uploaded) {
 				renderer.upload(scene.tracer.segments, scene.tracer.count, scene.heights);
 				uploaded = scene.contourVersion;
+			}
+			if (scene.mycelium && scene.myceliumVersion !== uploadedMycelium) {
+				renderer.uploadMycelium(scene.mycelium);
+				uploadedMycelium = scene.myceliumVersion;
 			}
 			renderer.render(step.frame, renderOpts);
 			await video.add(t, 1 / o.fps);
@@ -15626,7 +15987,8 @@ main();</script>
         <span>Draw as</span>
         <div class="seg" id="sDraw" role="group" aria-label="Draw as">
           <button type="button" data-v="lines">Lines</button
-          ><button type="button" data-v="solid">Solid mountain</button>
+          ><button type="button" data-v="solid">Solid mountain</button
+          ><button type="button" data-v="mycelium">Mycelium</button>
         </div>
       </div>
       <div class="seg" id="sLook" role="group" aria-label="Look">
