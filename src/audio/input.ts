@@ -33,6 +33,8 @@ export class LiveAudioInput {
   private node: AudioNode | null = null;
   private elementNode: MediaElementAudioSourceNode | null = null;
   private fileUrl: string | null = null;
+  /** sound tap for live recordings: whatever drives the visuals (demo, file or microphone), never the speakers */
+  private tap: MediaStreamAudioDestinationNode | null = null;
 
   constructor(
     private readonly audioEl: HTMLAudioElement,
@@ -78,6 +80,7 @@ export class LiveAudioInput {
     try {
       this.analyser?.disconnect();
     } catch {}
+    if (this.tap) this.analyser?.connect(this.tap); // a recording keeps its sound across source changes
     this.source = 'none';
   }
 
@@ -109,6 +112,16 @@ export class LiveAudioInput {
           'again (inside a Claude artifact it is always blocked; use the public website instead).',
       );
     }
+  }
+
+  /** The sound as a stream, for a live recording (creates the audio graph if needed; call from a user gesture). */
+  recordingStream(): MediaStream {
+    const { ctx, analyser } = this.context();
+    if (!this.tap) {
+      this.tap = ctx.createMediaStreamDestination();
+      analyser.connect(this.tap);
+    }
+    return this.tap.stream;
   }
 
   async playFile(file: File): Promise<void> {

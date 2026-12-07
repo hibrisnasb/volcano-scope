@@ -194,7 +194,7 @@ export class ExportPanel {
   }
 }
 
-function download(blob: Blob, name: string): void {
+export function download(blob: Blob, name: string): void {
   const url = URL.createObjectURL(blob),
     a = document.createElement('a');
   a.href = url;
