@@ -434,6 +434,45 @@ body.exporting .stage::after {
   font-size: 14px;
   letter-spacing: 0.04em;
 }
+
+/* live recording: the button turns red, and a small indicator (outside the picture, so not recorded) shows the time */
+.hb.rec-on {
+  border-color: #e5484d;
+  color: #fff;
+  background: rgba(120, 20, 24, 0.75);
+}
+.rec-dot {
+  position: fixed;
+  z-index: 6;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: max(16px, env(safe-area-inset-left, 0px));
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(10, 11, 14, 0.72);
+  color: #fff;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.rec-dot.on::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+  animation: recPulse 1.2s ease-in-out infinite;
+}
+@keyframes recPulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec-dot.on::before {
+    animation: none;
+  }
+}
 /*$vite$:1*/</style>
 
 <script type="module" crossorigin>var __commonJSMin = (cb, mod) => () => (mod || (cb((mod = { exports: {} }).exports, mod, mod.exports), cb = null), mod.exports);
@@ -810,6 +849,8 @@ var LiveAudioInput = class {
 	node = null;
 	elementNode = null;
 	fileUrl = null;
+	/** sound tap for live recordings: whatever drives the visuals (demo, file or microphone), never the speakers */
+	tap = null;
 	constructor(audioEl, events) {
 		this.audioEl = audioEl;
 		this.events = events;
@@ -851,6 +892,7 @@ var LiveAudioInput = class {
 		try {
 			this.analyser?.disconnect();
 		} catch {}
+		if (this.tap) this.analyser?.connect(this.tap);
 		this.source = "none";
 	}
 	/** Switch source. 'file' is started with playFile(), which needs the File. */
@@ -878,6 +920,15 @@ var LiveAudioInput = class {
 		} catch {
 			this.set("none", "The microphone was blocked or is not available. Allow it for this site in your browser settings and try again (inside a Claude artifact it is always blocked; use the public website instead).");
 		}
+	}
+	/** The sound as a stream, for a live recording (creates the audio graph if needed; call from a user gesture). */
+	recordingStream() {
+		const { ctx, analyser } = this.context();
+		if (!this.tap) {
+			this.tap = ctx.createMediaStreamDestination();
+			analyser.connect(this.tap);
+		}
+		return this.tap.stream;
 	}
 	async playFile(file) {
 		if (!isAudioFile(file)) {
@@ -15348,6 +15399,102 @@ function download(blob, name) {
 	a.remove();
 	setTimeout(() => URL.revokeObjectURL(url), 6e4);
 }
+// src/export/recorder.ts
+/** Preferred formats, best first: MP4 plays everywhere (phones, editors, social apps); WebM is the fallback. */
+var FORMATS = [
+	{
+		mimeType: "video/mp4;codecs=avc1.640028,mp4a.40.2",
+		ext: "mp4"
+	},
+	{
+		mimeType: "video/mp4;codecs=avc1,mp4a.40.2",
+		ext: "mp4"
+	},
+	{
+		mimeType: "video/mp4",
+		ext: "mp4"
+	},
+	{
+		mimeType: "video/webm;codecs=vp9,opus",
+		ext: "webm"
+	},
+	{
+		mimeType: "video/webm;codecs=vp8,opus",
+		ext: "webm"
+	},
+	{
+		mimeType: "video/webm",
+		ext: "webm"
+	}
+];
+function pickFormat(isSupported = (t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t)) {
+	return FORMATS.find((f) => isSupported(f.mimeType)) ?? null;
+}
+/** e.g. "volcano-scope-cotopaxi-2026-12-07-1530.mp4" */
+function recordingName(volcano, when, ext) {
+	const p = (n) => String(n).padStart(2, "0");
+	return `volcano-scope-${volcano}-${`${when.getFullYear()}-${p(when.getMonth() + 1)}-${p(when.getDate())}-${p(when.getHours())}${p(when.getMinutes())}`}.${ext}`;
+}
+/** "0:07", "1:23", "12:05" */
+function formatElapsed(ms) {
+	const s = Math.floor(ms / 1e3);
+	return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+var LiveRecorder = class {
+	rec = null;
+	chunks = [];
+	startedAt = 0;
+	format = null;
+	stream = null;
+	get recording() {
+		return this.rec !== null;
+	}
+	get elapsedMs() {
+		return this.rec ? performance.now() - this.startedAt : 0;
+	}
+	get extension() {
+		return this.format?.ext ?? "webm";
+	}
+	/**
+	* Start recording the canvas (at up to `fps`) and the given sound. Throws a readable Error when the browser
+	* cannot record (no MediaRecorder, or no supported format).
+	*/
+	start(canvas, sound, fps = 60, videoBitsPerSecond = 16e6) {
+		if (this.rec) return;
+		const format = pickFormat();
+		if (!format || typeof canvas.captureStream !== "function") throw new Error("This browser cannot record video. Try Chrome or Safari.");
+		const tracks = [...canvas.captureStream(fps).getVideoTracks(), ...sound?.getAudioTracks() ?? []];
+		this.stream = new MediaStream(tracks);
+		this.chunks = [];
+		this.format = format;
+		this.rec = new MediaRecorder(this.stream, {
+			mimeType: format.mimeType,
+			videoBitsPerSecond,
+			audioBitsPerSecond: 192e3
+		});
+		this.rec.ondataavailable = (e) => {
+			if (e.data.size) this.chunks.push(e.data);
+		};
+		this.rec.start(1e3);
+		this.startedAt = performance.now();
+	}
+	/** Stop and return the finished video. */
+	stop() {
+		const rec = this.rec;
+		if (!rec) return Promise.reject(/* @__PURE__ */ new Error("Not recording."));
+		return new Promise((resolve) => {
+			rec.onstop = () => {
+				this.stream?.getVideoTracks().forEach((t) => t.stop());
+				const blob = new Blob(this.chunks, { type: this.format.mimeType.split(";")[0] });
+				this.rec = null;
+				this.stream = null;
+				this.chunks = [];
+				resolve(blob);
+			};
+			rec.stop();
+		});
+	}
+};
 // src/ui/hud.ts
 var SPEAKER = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 9.5h3.5L12 5.5v13l-4.5-4H4z\"/><path d=\"M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11\"/></svg>";
 var MUTED = "<svg class=\"ic\" viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"M4 9.5h3.5L12 5.5v13l-4.5-4H4z\"/><path d=\"M16 9.5l5 5M21 9.5l-5 5\"/></svg>";
@@ -15365,6 +15512,10 @@ var Hud = class {
 	statEl = byId("sStat");
 	srcGroup = byId("sSrc");
 	soundBtn = byId("bSnd");
+	recBtn = byId("bRec");
+	recDot = byId("recDot");
+	recorder = new LiveRecorder();
+	recShown = "";
 	levelBar = byId("mLvl");
 	spectrumCanvas = byId("spv");
 	labelBox = byId("lab");
@@ -15397,6 +15548,10 @@ var Hud = class {
 		byId("sMount").value = m.key;
 	}
 	frame(step) {
+		if (this.recorder.recording) {
+			const t = "REC " + formatElapsed(this.recorder.elapsedMs);
+			if (t !== this.recShown) this.recDot.textContent = this.recShown = t;
+		}
 		if (step.label !== this.shownLabel) this.showLabel(step.label);
 		this.labelBox.style.opacity = String(step.labelOpacity);
 		for (const b of step.events.fired) blink(byId("h-" + b), 110);
@@ -15439,6 +15594,43 @@ var Hud = class {
 			app.input.start("mic");
 		});
 		byId("bFs").addEventListener("click", toggleFullscreen);
+		this.recBtn.addEventListener("click", () => void this.toggleRecording());
+	}
+	/** Live recording: start, or stop and save the video (named after the volcano and the time). */
+	async toggleRecording() {
+		const app = this.app;
+		if (this.recorder.recording) {
+			this.setRecording(false);
+			this.recDot.textContent = "Saving…";
+			this.recDot.hidden = false;
+			const blob = await this.recorder.stop();
+			download(blob, recordingName(app.scene.current.key, /* @__PURE__ */ new Date(), this.recorder.extension));
+			this.flash(`Saved the recording (${(blob.size / 1e6).toFixed(1)} MB).`);
+			return;
+		}
+		try {
+			this.recorder.start(app.canvas, app.input.recordingStream());
+			this.setRecording(true);
+		} catch (e) {
+			this.flash(e instanceof Error ? e.message : "Could not start recording.");
+		}
+	}
+	setRecording(on) {
+		this.recBtn.classList.toggle("rec-on", on);
+		this.recBtn.textContent = on ? "■ Stop" : "● Record";
+		this.recBtn.setAttribute("aria-label", on ? "Stop recording and save the video (R)" : "Record a live video (R)");
+		this.recDot.classList.toggle("on", on);
+		this.recDot.hidden = !on;
+		this.recShown = "";
+	}
+	/** a short message in the corner indicator */
+	flash(text) {
+		this.recDot.classList.remove("on");
+		this.recDot.textContent = text;
+		this.recDot.hidden = false;
+		setTimeout(() => {
+			if (!this.recorder.recording) this.recDot.hidden = true;
+		}, 4e3);
 	}
 	bindKeys() {
 		const app = this.app;
@@ -15457,6 +15649,7 @@ var Hud = class {
 				e.preventDefault();
 			} else if (e.key === "s" || e.key === "S") this.panel.open(!this.panel.isOpen);
 			else if (e.key === "f" || e.key === "F") toggleFullscreen();
+			else if (e.key === "r" || e.key === "R") this.toggleRecording();
 			else if (e.key === "Escape" && this.panel.isOpen) {
 				this.panel.open(false);
 				byId("bSet").focus();
@@ -15757,9 +15950,11 @@ main();</script>
     </button>
     <button class="hb" id="bFs" type="button">Full screen</button>
   </div>
+  <div class="rec-dot" id="recDot" role="status" aria-live="polite" hidden></div>
   <div class="hud bot">
     <button class="hb" id="bPrev" type="button" aria-label="Previous volcano">←</button>
     <button class="hb" id="bSnd" type="button"></button>
+    <button class="hb" id="bRec" type="button" aria-label="Record a live video (R)">● Record</button>
     <button class="hb" id="bNext" type="button" aria-label="Next volcano">→</button>
   </div>
 
@@ -16068,8 +16263,8 @@ main();</script>
       >
       <p class="note">
         Drag the picture to turn it, scroll or pinch to zoom, double-click to reset. Keys: ← → volcano, space
-        pause/freeze the picture, S settings, F full screen. The sound button on screen turns on the
-        microphone (and opens these settings) or stops the sound.
+        pause/freeze the picture, S settings, F full screen, R record a live video. The sound button on screen
+        turns on the microphone (and opens these settings) or stops the sound.
       </p>
     </section>
 
