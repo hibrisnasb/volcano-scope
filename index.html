@@ -1039,6 +1039,20 @@ var postLookOf = (l) => ({
 	bgB: [...l.bgB],
 	halo: [...l.halo]
 });
+// src/config/settings.ts
+/**
+* Viewer settings: types, defaults, loading (with migration from older saves) and saving to localStorage.
+*
+* Saves from the pre-TypeScript page lived under `volcano-scope-2` with short keys (`bthr`, `fx.loud`, ...).
+* They are read once, renamed (see LEGACY_KEYS) and written back under STORAGE_KEY.
+*/
+var BANDS = [
+	"kick",
+	"bass",
+	"snare",
+	"hats",
+	"custom"
+];
 var STORAGE_KEY = "volcano-scope-3";
 var LEGACY_STORAGE_KEY = "volcano-scope-2";
 var DEFAULT_SETTINGS = {
@@ -2713,7 +2727,7 @@ var Scene = class {
 		this.push *= decay(.88);
 		this.spark *= decay(.78);
 		this.echoHit *= decay(.86);
-		const echo = Math.min(1, (sound ? S.echoVibration * .45 * audio.level : 0) + this.echoHit * S.echoStrength);
+		const echo = BANDS.some((b) => S.reactions[b] === "echo") ? Math.min(1, (sound ? S.echoVibration * .45 * audio.level : 0) + this.echoHit * S.echoStrength) : 0;
 		if (echo > .002 && this.clock - this.echoAt > 70) {
 			this.echoAt = this.clock;
 			this.echoSeed = (this.echoSeed + 17.31) % 997;
@@ -16239,7 +16253,7 @@ main();</script>
         ><span>Echo <b id="vEcho"></b></span><input type="range" id="sEcho" min="0" max="1" step="0.05"
       /></label>
       <label class="f"
-        ><span>Echo vibration with loudness <b id="vEchoVib"></b></span
+        ><span>Echo vibration with loudness (when Echo is chosen) <b id="vEchoVib"></b></span
         ><input type="range" id="sEchoVib" min="0" max="1" step="0.05"
       /></label>
       <label class="f"
