@@ -77,6 +77,18 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
   only draws; `SoundAnalyser` only analyses `AudioWindow`s. This is what lets the exporter run the same code at a
   fixed frame rate. Keep it that way.
 - Settings are saved under `volcano-scope-3` with readable keys; old `volcano-scope-2` saves are migrated once.
+- Music-driven camera (Dec 2026, user asked): `CameraDirector` in `src/scene/director.ts`, stepped inside `Scene.step`
+  (pure, no randomness, so the video export gets the same moves). 5 shots in order: orbit (30 deg), ridge pass (12 deg,
+  1.3x), overview (62 deg, 0.85x), summit (40 deg, 2.1x, aimed at the summit), low wide (18 deg). 16 detected kicks ->
+  next shot with a 2.5 s glide; a drop -> hard CUT skipping one shot (contrast); no beat for 4 s and 14 s on a shot ->
+  next shot with a 4 s glide; drift around the mountain speeds up with loudness. FrameState.camera = the pose (null =
+  Classic); `computeCamera` applies it (scaled by viewMix, so the flat map stays flat); drag/zoom/beat push still add
+  on top. Setting `camera`: 'music' (default) | 'classic' (old fixed 30 deg view + optional sway). Tests:
+  tests/director.test.ts.
+- KNOWN BUG (found 7 Dec 2026, not fixed yet): drops never fire on the demo since detection v2. The drop detector reads
+  the kick band as a dB-mapped level (0..255 of -80..-20 dB), and in that compressed scale a breakdown only falls to
+  ~40-70% of its reference, never below the 50% that builds tension. Fix in `src/audio/analysis.ts` (use linear band
+  energy, or a dB-difference threshold) and add a test with a breakdown + drop.
 - Video export (Settings > Export video): own Scene + SoundAnalyser + Renderer on an OffscreenCanvas, audio decoded
   or rendered offline (`src/audio/ingest.ts`, `OfflineSpectrum` matches the AnalyserNode), mediabunny muxes MP4
   (H.264 > HEVC > VP9 > AV1; AAC > Opus). `resScale` uniform (= width/2560) keeps glow and grain the same at 4K;
@@ -121,7 +133,6 @@ Shared helpers: `dem.py` (tile fetch + stitch), `render.py` (`fit` and `build` =
 - Atmosphere (user picked this as the visual priority): "Edge fade" (default .22 of the frame; y uses 1.6x for the 16:9
   grid) fades lines, surface and all effects to black toward the data border, so there is no visible slab; "Distance haze"
   (default 60%, 3D only) dims by view distance between D-0.45 and D+0.9 (D = camera distance), down to 10%.
-- Next visual idea agreed with the user: music-driven camera (shots that drift, change on phrases, hard cut on drops).
 - Sound panel = ONE "Reactions" table (user agreed): Loudness (Draws up to the level / Brightness follows the sound /
   Always all / Off = hits only), Kick, Bass, Snare & claps, Hi-hats (effect per band), Drop (Off / Next volcano (2.5 s
   morph) / Flash / Shockwave), Spectrum (Lights the levels / Off). Then "Strengths" and "Detection" groups.
