@@ -16,6 +16,7 @@ import type { AudioFeatures } from '../audio/analysis';
 import { ContourTracer, findSummit } from '../terrain/contours';
 import { fineOf, geoOf, stepFor, type Geo, type TerrainLibrary, type VolcanoMeta } from '../terrain/terrain';
 import type { FrameState } from './frame';
+import { CameraDirector } from './director';
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const approach = (v: number, target: number, maxStep: number) =>
@@ -97,6 +98,8 @@ export class Scene {
   private flash = 0;
   private strobeAt = 0;
   private push = 0;
+  /** music-driven camera (shots, phrase changes, cuts on drops) */
+  readonly director = new CameraDirector();
   private spark = 0;
   private sparkSeed = 0;
   private readonly waves: Wave[] = [];
@@ -422,6 +425,16 @@ export class Scene {
           ? S.ghostLines * 0.35
           : S.ghostLines;
 
+    // music-driven camera: phrases of kicks glide to the next shot, drops cut
+    const cameraPose =
+      S.camera === 'music' && !this.opts.reducedMotion
+        ? this.director.step(dt, {
+            energy: sound ? audio.level : 0.35,
+            beat: !paused && sound && audio.hits.includes('kick'),
+            drop: events.drop,
+          })
+        : null;
+
     return {
       events,
       label: this.label,
@@ -444,6 +457,7 @@ export class Scene {
         spectrum: this.specU,
         heightScale,
         cameraPush: S.cameraPush * 0.12 * this.push,
+        camera: cameraPose,
         timeSec: this.clock / 1000,
         viewMix: this.viewMix,
         solidMix: this.solidMix,

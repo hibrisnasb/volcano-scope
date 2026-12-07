@@ -238,6 +238,9 @@ export class Renderer {
       geo = f.geo,
       W = this.gridW,
       H = this.gridH;
+    const hh = geo.kmH / geo.kmW;
+    const gs = [2 / (W - 1), (2 * hh) / (H - 1)],
+      gc = [(W - 1) / 2, (H - 1) / 2];
     const cam = computeCamera({
       geo,
       viewMix: f.viewMix,
@@ -249,10 +252,9 @@ export class Renderer {
       push: f.cameraPush,
       sway: o.sway,
       timeSec: f.timeSec,
+      pose: f.camera,
+      summitXZ: [(f.summit[0] - gc[0]) * gs[0], (f.summit[1] - gc[1]) * gs[1]],
     });
-    const hh = geo.kmH / geo.kmW;
-    const gs = [2 / (W - 1), (2 * hh) / (H - 1)],
-      gc = [(W - 1) / 2, (H - 1) / 2];
 
     const setShared = (X: Uniforms) => {
       gl.uniformMatrix4fv(X.VP, false, cam.viewProj);

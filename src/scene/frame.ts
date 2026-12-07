@@ -5,6 +5,7 @@
  */
 import type { LookId, PostLook } from '../config/looks';
 import type { Geo } from '../terrain/terrain';
+import type { CameraPose } from './director';
 
 export interface FrameState {
   geo: Geo;
@@ -37,6 +38,8 @@ export interface FrameState {
   heightScale: number;
   /** extra zoom from "Camera push" beats */
   cameraPush: number;
+  /** shot chosen by the music-driven camera; null = classic camera (fixed view, optional sway) */
+  camera: CameraPose | null;
   /** scene time, seconds (sway, grain) */
   timeSec: number;
   /** 0 flat .. 1 3D */
