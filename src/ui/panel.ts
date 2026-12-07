@@ -204,6 +204,9 @@ export class SettingsPanel {
     // ---- view
     this.segment('sView', 'view');
     this.range('sEx', 'heightExaggeration', times(1));
+    const swayRow = byId('swayRow');
+    this.segment('sCam', 'camera', v => (swayRow.hidden = v !== 'classic'));
+    swayRow.hidden = this.app.settings.camera !== 'classic';
     this.checkbox('sSway', 'sway');
   }
 }

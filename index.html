@@ -329,7 +329,20 @@
         ><span>Zoom <b id="vZoom"></b></span
         ><input type="range" id="sZoom" min="0.6" max="3" step="0.05" value="1"
       /></label>
-      <label class="chk"><input type="checkbox" id="sSway" /> Camera sway</label>
+      <div class="f">
+        <span>Camera</span>
+        <div class="seg" id="sCam" role="group" aria-label="Camera">
+          <button type="button" data-v="music">Music-driven</button
+          ><button type="button" data-v="classic">Classic</button>
+        </div>
+      </div>
+      <p class="note" id="camNote">
+        Music-driven: the camera changes shot every musical phrase (16 kicks) and cuts on drops; in silence it
+        moves on slowly. Classic: a fixed view with an optional gentle sway.
+      </p>
+      <label class="chk" id="swayRow"
+        ><input type="checkbox" id="sSway" /> Camera sway (classic camera)</label
+      >
       <p class="note">
         Drag the picture to turn it, scroll or pinch to zoom, double-click to reset. Keys: ← → volcano, space
         pause/freeze the picture, S settings, F full screen. The sound button on screen turns on the

@@ -82,6 +82,8 @@ export interface Settings {
   // ---- view
   view: '3d' | 'flat';
   heightExaggeration: number;
+  /** music: the camera director picks shots from the music; classic: fixed view with an optional gentle sway */
+  camera: 'music' | 'classic';
   sway: boolean;
 }
 
@@ -132,6 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
   showLabels: false,
   view: '3d',
   heightExaggeration: 2.2,
+  camera: 'music',
   sway: true,
 };
 
@@ -216,6 +219,7 @@ export function normalize(partial: Partial<Settings>): Settings {
   };
   if (s.drawAs !== 'lines' && s.drawAs !== 'solid') s.drawAs = 'lines'; // 'ash' was removed
   if (!isLookId(s.look)) s.look = DEFAULT_SETTINGS.look;
+  if (s.camera !== 'music' && s.camera !== 'classic') s.camera = DEFAULT_SETTINGS.camera;
   if (s.view !== '3d' && s.view !== 'flat') s.view = '3d';
   if (typeof s.autoAdvanceSec !== 'number' || !Number.isFinite(s.autoAdvanceSec)) s.autoAdvanceSec = 0;
   return s;
